@@ -37,10 +37,10 @@ drag() {
   adb shell input motionevent MOVE $(($3 + 2)) $4; sleep 0.5
   adb shell input motionevent UP $3 $4; sleep 1
 }
-drag 164 ${ICON_Y:-850} 413 ${ICON_Y:-850}
+drag 164 ${ICON_Y:-915} 413 ${ICON_Y:-915}
 shot 06-folder-made
 adb shell input keyevent 3; sleep 1
-adb shell input tap 164 ${ICON_Y:-850}
+adb shell input tap 164 ${ICON_Y:-915}
 shot 07-folder-open
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60
 true
