@@ -66,6 +66,12 @@ class SettingsActivity : Activity() {
             addView(view)
         })
         view.post { view.scrollTo(0, y) }
+        // фон светлый, поэтому значки в системных панелях делаем тёмными
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(light, light)
+        }
     }
 
     private fun label(value: String, size: Float, color: Int) = TextView(this).apply {

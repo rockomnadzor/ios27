@@ -34,7 +34,7 @@ class Glass(private val density: Float) {
             val full = render(Prefs.WALLPAPERS[index].colors, width, height)
             sharp = full
             var small = full
-            for (step in 0 until 4) {
+            for (step in 0 until 3) {
                 small = Bitmap.createScaledBitmap(small, maxOf(1, small.width / 2), maxOf(1, small.height / 2), true)
             }
             val soft = Bitmap.createScaledBitmap(small, width / 4, height / 4, true)
@@ -86,7 +86,7 @@ class Glass(private val density: Float) {
         if (source != null) {
             paint.color = -1
             paint.shader = source
-            paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.8f) })
+            paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.45f) })
             canvas.drawRoundRect(box, r, r, paint)
             paint.shader = null
             paint.colorFilter = null
@@ -151,7 +151,12 @@ private class Lens {
                                     image.eval(p + bend).g,
                                     image.eval(p + bend * 0.75).b);
                 float grey = dot(col, float3(0.299, 0.587, 0.114));
-                col = mix(float3(grey), col, 1.9) * 1.08;
+                col = mix(float3(grey), col, 1.45);
+                // молочная дымка и диагональный отсвет, чтобы панель читалась как стекло, а не заливка
+                col = mix(col, float3(1.0), 0.07);
+                float2 uv = c / size + 0.5;
+                col += 0.13 * smoothstep(0.75, 0.0, uv.x + uv.y);
+                col += 0.08 * smoothstep(1.35, 2.0, uv.x + uv.y);
                 col = mix(col, tint.rgb, tint.a);
                 float rim = smoothstep(-2.0 * px, 0.0, dist);
                 float light = abs(dot(n, float2(-0.6, -0.8)));
