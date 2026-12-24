@@ -83,7 +83,7 @@ class MainActivity : Activity(), HomeView.Host {
     private fun reload() {
         val size = dp(64)
         thread {
-            val list = Apps.load(this, size)
+            val list = Apps.load(this, size, prefs.ownIcons, prefs.glass)
             runOnUiThread {
                 installed = list
                 loaded = true

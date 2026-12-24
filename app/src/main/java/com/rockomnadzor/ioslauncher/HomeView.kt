@@ -4,10 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -88,8 +86,6 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val font = prefs.font()
-    private var gradient: LinearGradient? = null
-    private var gradientKey = ""
 
     private val d = resources.displayMetrics.density
     private fun dp(v: Float) = v * d
@@ -216,34 +212,27 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
         if (animating || editing) postInvalidateOnAnimation()
     }
 
+    private val glass = Glass(resources.displayMetrics.density)
+
     private fun drawWallpaper(canvas: Canvas) {
         val index = prefs.wallpaper - 1
         if (index < 0) {
+            glass.forget()
             canvas.drawColor(0x22000000)
-            return
-        }
-        val key = "$index:$width:$height"
-        if (key != gradientKey) {
-            gradientKey = key
-            val colors = Prefs.WALLPAPERS[index.coerceAtMost(Prefs.WALLPAPERS.lastIndex)].colors
-            gradient = LinearGradient(0f, 0f, width * 0.7f, height.toFloat(), colors, null, Shader.TileMode.CLAMP)
-        }
-        paint.style = Paint.Style.FILL
-        paint.color = 0xFF000000.toInt()
-        paint.shader = gradient
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        paint.shader = null
+        } else glass.wallpaper(canvas, index.coerceAtMost(Prefs.WALLPAPERS.lastIndex), width, height)
     }
 
     private fun panel(canvas: Canvas, box: RectF, radius: Float, color: Int) {
+        if (prefs.glass) {
+            // светлую подкраску делаем прозрачнее, чтобы было видно стекло
+            val light = color and 0x00FFFFFF == 0x00FFFFFF
+            val tint = if (light) ((color ushr 24) / 3 shl 24) or 0x00FFFFFF else color
+            glass.draw(canvas, box, radius, tint)
+            return
+        }
         paint.style = Paint.Style.FILL
         paint.color = color
         canvas.drawRoundRect(box, radius, radius, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(0.8f)
-        paint.color = 0x33FFFFFF
-        canvas.drawRoundRect(box, radius, radius, paint)
-        paint.style = Paint.Style.FILL
     }
 
     private fun text(

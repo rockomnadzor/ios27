@@ -42,5 +42,8 @@ shot 06-folder-made
 adb shell input keyevent 3; sleep 1
 adb shell input tap 164 ${ICON_Y:-915}
 shot 07-folder-open
+adb shell am start -n $PKG/.SettingsActivity; sleep 3
+shot 08-settings
+adb logcat -d | grep -iE "RuntimeShader|sksl|Shader" | head -10
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60
 true

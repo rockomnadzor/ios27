@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
@@ -27,15 +29,23 @@ class AppInfo(val id: String, val label: String, val icon: Bitmap, val category:
 
 object Apps {
     /** Все приложения с ярлыком, по алфавиту. Долгая операция, вызывать не в главном потоке. */
-    fun load(context: Context, iconSize: Int): List<AppInfo> {
+    fun load(context: Context, iconSize: Int, ownIcons: Boolean, glass: Boolean): List<AppInfo> {
         val pm = context.packageManager
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val roles = if (ownIcons) IconArt.roles(context) else emptyMap()
         return pm.queryIntentActivities(main, 0).map {
             val info = it.activityInfo
             AppInfo(
                 ComponentName(info.packageName, info.name).flattenToString(),
                 it.loadLabel(pm).toString(),
-                squircle(it.loadIcon(pm), iconSize),
+                squircle(
+                    it.loadIcon(pm), iconSize,
+                    // свои настройки лаунчера остаются со своим значком
+                    if (ownIcons && info.packageName != context.packageName) {
+                        roles[info.packageName] ?: IconArt.guess(info.packageName)
+                    } else null,
+                    glass,
+                ),
                 category(info.applicationInfo),
             )
         }.sortedBy { it.label.lowercase() }
@@ -70,10 +80,12 @@ object Apps {
         return path
     }
 
-    private fun squircle(drawable: Drawable, size: Int): Bitmap {
+    private fun squircle(drawable: Drawable, size: Int, kind: IconArt.Kind?, glass: Boolean): Bitmap {
         val square = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(square)
-        if (Build.VERSION.SDK_INT >= 26 && drawable is AdaptiveIconDrawable) {
+        if (kind != null) {
+            IconArt.draw(canvas, kind, size.toFloat())
+        } else if (Build.VERSION.SDK_INT >= 26 && drawable is AdaptiveIconDrawable) {
             // у адаптивной иконки слои в 1,5 раза больше видимой области
             val extra = size / 4
             for (layer in listOfNotNull(drawable.background, drawable.foreground)) {
@@ -89,7 +101,12 @@ object Apps {
         val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        Canvas(result).drawPath(squirclePath(size.toFloat()), paint)
+        val out = Canvas(result)
+        val shape = squirclePath(size.toFloat())
+        // сочнее: поднимаем насыщенность и у чужих значков
+        if (glass) paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.25f) })
+        out.drawPath(shape, paint)
+        if (glass) IconArt.gloss(out, shape, size.toFloat())
         square.recycle()
         return result
     }

@@ -43,6 +43,8 @@ class SettingsActivity : Activity() {
             action(if (prefs.wallpaper == i) "✓  $name" else "     $name") { prefs.wallpaper = i; build() }
         }.toTypedArray())
         root.section("Значки и виджеты",
+            toggle("Эффект «жидкое стекло»", prefs.glass) { prefs.glass = it },
+            toggle("Свои значки стандартных приложений", prefs.ownIcons) { prefs.ownIcons = it },
             toggle("5 значков в ряд", prefs.columns == 5) { prefs.columns = if (it) 5 else 4 },
             toggle("Названия под значками", prefs.labels) { prefs.labels = it },
             toggle("Виджеты часов и заряда", prefs.widgets) { prefs.widgets = it },
