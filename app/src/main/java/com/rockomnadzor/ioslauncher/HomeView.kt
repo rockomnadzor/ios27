@@ -65,6 +65,9 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
     private var hover: Item? = null
     private var hoverSince = 0L
     private var edgeSince = 0L
+    /** Место, куда хотим переставить значок: переставляем, только если палец там задержался. */
+    private var pending = ""
+    private var pendingSince = 0L
 
     private val hits = ArrayList<Hit>()
     private val positions = HashMap<String, FloatArray>()
@@ -94,7 +97,7 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
     private val columns get() = prefs.columns
     private val cellW get() = (width - dp(24f)) / columns
     private val iconSize get() = minOf(cellW * 0.72f, dp(64f))
-    private val gridTop get() = topInset + dp(20f)
+    private val gridTop get() = topInset + dp(38f)
     private val dockHeight get() = iconSize + dp(32f)
     private val dockTop get() = height - bottomInset - dockHeight - dp(10f)
     private val dotsY get() = dockTop - dp(20f)
@@ -696,15 +699,23 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
             val others = layout.dock.filter { it !== item }
             if (others.size >= 4) return
             val index = (dragX / (width / (others.size + 1f))).toInt().coerceIn(0, others.size)
-            move(item, layout.dock, index)
+            moveAfterDelay(item, layout.dock, index, now)
         } else {
             val list = layout.pages[page]
             val shift = if (page == 0 && prefs.widgets) 2 else 0
             val col = ((dragX - dp(12f)) / cellW).toInt().coerceIn(0, columns - 1)
             val row = (((dragY - gridTop) / cellH).toInt() - shift).coerceAtLeast(0)
             val others = list.count { it !== item }
-            move(item, list, (row * columns + col).coerceAtMost(others))
+            moveAfterDelay(item, list, (row * columns + col).coerceAtMost(others), now)
         }
+    }
+
+    private fun moveAfterDelay(item: Item, list: MutableList<Item>, index: Int, now: Long) {
+        val place = "${System.identityHashCode(list)}:$index"
+        if (place != pending) {
+            pending = place
+            pendingSince = now
+        } else if (now - pendingSince > 280) move(item, list, index)
     }
 
     private fun move(item: Item, list: MutableList<Item>, index: Int) {
@@ -716,6 +727,10 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
     private fun drop() {
         val item = drag ?: return
         val over = hover
+        // отпустили раньше задержки: значок всё равно встаёт туда, куда его вели
+        if (over == null) pendingSince = 0L
+        if (over == null && pending.isNotEmpty()) updateHover()
+        pending = ""
         drag = null
         hover = null
         if (over != null && item is Item.App && SystemClock.uptimeMillis() - hoverSince > FOLDER_DELAY) {
