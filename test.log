@@ -1,0 +1,391 @@
++ adb shell settings put global hide_error_dialogs 1
++ adb logcat -G 16M
++ adb install app/build/outputs/apk/debug/app-debug.apk
+Performing Streamed Install
+Success
++ adb shell pm grant com.rockomnadzor.control android.permission.POST_NOTIFICATIONS
++ adb install shizuku.apk
+Performing Streamed Install
+Success
++ S=moe.shizuku.privileged.api
++ adb shell am start -W -n moe.shizuku.privileged.api/moe.shizuku.manager.MainActivity
+Starting: Intent { cmp=moe.shizuku.privileged.api/moe.shizuku.manager.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: moe.shizuku.privileged.api/moe.shizuku.manager.MainActivity
+TotalTime: 1237
+WaitTime: 1279
+Complete
++ sleep 8
+++ head -1
+++ adb shell pm path moe.shizuku.privileged.api
+++ tr -d '\r'
+++ sed 's/package://; s/base.apk//'
++ LIB=/data/app/~~Yve8v4ne2Q7ykUk3VJh3Tg==/moe.shizuku.privileged.api-gvuTFQhtbNYtbBxi0vxCSg==/
++ adb shell /data/app/~~Yve8v4ne2Q7ykUk3VJh3Tg==/moe.shizuku.privileged.api-gvuTFQhtbNYtbBxi0vxCSg==/lib/x86_64/libshizuku.so
+info: starter begin
+info: killing old process...
+info: apk path is /data/app/~~Yve8v4ne2Q7ykUk3VJh3Tg==/moe.shizuku.privileged.api-gvuTFQhtbNYtbBxi0vxCSg==/base.apk
+info: starting server...
+info: shizuku_server pid is 2944
+info: shizuku_starter exit with 0
++ sleep 6
++ adb shell am start -W -n com.rockomnadzor.control/.MainActivity
+Starting: Intent { cmp=com.rockomnadzor.control/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.rockomnadzor.control/.MainActivity
+TotalTime: 1053
+WaitTime: 1104
+Complete
++ sleep 6
++ adb exec-out screencap -p
++ press 'Дать доступ'
++ dump
++ adb shell uiautomator dump /sdcard/ui.xml
++ adb pull /sdcard/ui.xml /tmp/ui.xml
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 7.0 MB/s (10024 bytes in 0.001s)
++ read PX PY
+++ WHAT='Дать доступ'
+++ python3 -c $'\nimport re,os\nx=open(\'/tmp/ui.xml\').read()\nfor n in re.findall(r\'<node [^>]*>\', x):\n    if re.search(r\'(text|content-desc)="[^"]*(\' + os.environ[\'WHAT\'] + \')\', n):\n        a,b,c,d=map(int,re.search(r\'bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"\', n).groups())\n        print((a+c)//2,(b+d)//2); break'
++ '[' -n 540 ']'
++ adb shell input tap 540 495
++ sleep 3
++ adb exec-out screencap -p
++ dump
++ adb shell uiautomator dump /sdcard/ui.xml
++ adb pull /sdcard/ui.xml /tmp/ui.xml
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.1 MB/s (4861 bytes in 0.046s)
++ grep -o 'text="[^"]*"' /tmp/ui.xml
+text=""
+text=""
+text=""
+text=""
+text=""
+text=""
+text=""
+text=""
+text=""
+text=""
+text="Allow Пункт управления to access Shizuku?"
+text="Allow all the time"
+text="Deny"
++ press 'Allow all the time|Всегда|Разрешить'
++ dump
++ adb shell uiautomator dump /sdcard/ui.xml
++ adb pull /sdcard/ui.xml /tmp/ui.xml
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 3.3 MB/s (4861 bytes in 0.001s)
++ read PX PY
+++ WHAT='Allow all the time|Всегда|Разрешить'
+++ python3 -c $'\nimport re,os\nx=open(\'/tmp/ui.xml\').read()\nfor n in re.findall(r\'<node [^>]*>\', x):\n    if re.search(r\'(text|content-desc)="[^"]*(\' + os.environ[\'WHAT\'] + \')\', n):\n        a,b,c,d=map(int,re.search(r\'bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"\', n).groups())\n        print((a+c)//2,(b+d)//2); break'
++ '[' -n 540 ']'
++ adb shell input tap 540 1304
++ sleep 3
++ sleep 8
++ adb exec-out screencap -p
++ open_panel
++ adb shell am start -n com.rockomnadzor.control/.OpenActivity
+Starting: Intent { cmp=com.rockomnadzor.control/.OpenActivity }
++ sleep 4
++ adb exec-out screencap -p
++ state before
+++ adb shell settings get global wifi_on
+++ adb shell settings get global mobile_data
+++ adb shell settings get global bluetooth_on
+++ adb shell settings get global airplane_mode_on
+++ adb shell settings get system accelerometer_rotation
+++ adb shell settings get global zen_mode
+++ adb shell cmd uimode night
+++ adb shell settings get system screen_brightness
++ echo 'STATE before: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=102'
+STATE before: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=102
++ tap 148 308
+++ at 148 308
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+148*s), int((2400-1308*s)*0.3+308*s))'
++ adb shell input tap 217 596
++ sleep 4
++ tap 290 477
+++ at 290 477
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+290*s), int((2400-1308*s)*0.3+477*s))'
++ adb shell input tap 425 844
++ sleep 4
++ tap 135 943
+++ at 135 943
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+135*s), int((2400-1308*s)*0.3+943*s))'
++ adb shell input tap 198 1527
++ sleep 4
++ tap 134 632
+++ at 134 632
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+134*s), int((2400-1308*s)*0.3+632*s))'
++ adb shell input tap 196 1071
++ sleep 4
++ tap 445 788
+++ at 445 788
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+445*s), int((2400-1308*s)*0.3+788*s))'
++ adb shell input tap 652 1300
++ sleep 4
++ tap 248 279
+++ at 248 279
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+248*s), int((2400-1308*s)*0.3+279*s))'
++ adb shell input tap 363 553
++ sleep 4
++ state toggled
+++ adb shell settings get global wifi_on
+++ adb shell settings get global mobile_data
+++ adb shell settings get global bluetooth_on
+++ adb shell settings get global airplane_mode_on
+++ adb shell settings get system accelerometer_rotation
+++ adb shell settings get global zen_mode
+++ adb shell cmd uimode night
+++ adb shell settings get system screen_brightness
++ echo 'STATE toggled: wifi=0 data=0 bt=0 air=0 rot=0 dnd=1 night=Night mode: yes bright=102'
+STATE toggled: wifi=0 data=0 bt=0 air=0 rot=0 dnd=1 night=Night mode: yes bright=102
++ adb exec-out screencap -p
++ tap 148 308
+++ at 148 308
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+148*s), int((2400-1308*s)*0.3+308*s))'
++ adb shell input tap 217 596
++ sleep 4
++ tap 290 477
+++ at 290 477
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+290*s), int((2400-1308*s)*0.3+477*s))'
++ adb shell input tap 425 844
++ sleep 4
++ tap 135 943
+++ at 135 943
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+135*s), int((2400-1308*s)*0.3+943*s))'
++ adb shell input tap 198 1527
++ sleep 4
++ tap 134 632
+++ at 134 632
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+134*s), int((2400-1308*s)*0.3+632*s))'
++ adb shell input tap 196 1071
++ sleep 4
++ tap 445 788
+++ at 445 788
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+445*s), int((2400-1308*s)*0.3+788*s))'
++ adb shell input tap 652 1300
++ sleep 4
++ tap 248 279
+++ at 248 279
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+248*s), int((2400-1308*s)*0.3+279*s))'
++ adb shell input tap 363 553
++ sleep 4
++ state restored
+++ adb shell settings get global wifi_on
+++ adb shell settings get global mobile_data
+++ adb shell settings get global bluetooth_on
+++ adb shell settings get global airplane_mode_on
+++ adb shell settings get system accelerometer_rotation
+++ adb shell settings get global zen_mode
+++ adb shell cmd uimode night
+++ adb shell settings get system screen_brightness
++ echo 'STATE restored: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=102'
+STATE restored: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=102
++ tap 148 180
+++ at 148 180
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+148*s), int((2400-1308*s)*0.3+180*s))'
++ adb shell input tap 217 408
++ sleep 4
++ state airplane-on
+++ adb shell settings get global wifi_on
+++ adb shell settings get global mobile_data
+++ adb shell settings get global bluetooth_on
+++ adb shell settings get global airplane_mode_on
+++ adb shell settings get system accelerometer_rotation
+++ adb shell settings get global zen_mode
+++ adb shell cmd uimode night
+++ adb shell settings get system screen_brightness
++ echo 'STATE airplane-on: wifi=3 data=1 bt=2 air=1 rot=1 dnd=0 night=Night mode: no bright=102'
+STATE airplane-on: wifi=3 data=1 bt=2 air=1 rot=1 dnd=0 night=Night mode: no bright=102
++ tap 135 943
+++ at 135 943
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+135*s), int((2400-1308*s)*0.3+943*s))'
++ adb shell input tap 198 1527
++ sleep 4
++ adb exec-out screencap -p
++ tap 135 943
+++ at 135 943
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+135*s), int((2400-1308*s)*0.3+943*s))'
++ adb shell input tap 198 1527
++ sleep 4
++ tap 148 180
+++ at 148 180
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+148*s), int((2400-1308*s)*0.3+180*s))'
++ adb shell input tap 217 408
++ sleep 4
++ state airplane-off
+++ adb shell settings get global wifi_on
+++ adb shell settings get global mobile_data
+++ adb shell settings get global bluetooth_on
+++ adb shell settings get global airplane_mode_on
+++ adb shell settings get system accelerometer_rotation
+++ adb shell settings get global zen_mode
+++ adb shell cmd uimode night
+++ adb shell settings get system screen_brightness
++ echo 'STATE airplane-off: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=102'
+STATE airplane-off: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=102
+++ at 446 640
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+446*s), int((2400-1308*s)*0.3+640*s))'
+++ at 446 420
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+446*s), int((2400-1308*s)*0.3+420*s))'
++ adb shell input swipe 654 1083 654 760 600
++ sleep 3
+++ at 601 640
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+601*s), int((2400-1308*s)*0.3+640*s))'
+++ at 601 500
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+601*s), int((2400-1308*s)*0.3+500*s))'
++ adb shell input swipe 881 1083 881 877 600
++ sleep 3
++ state sliders
+++ adb shell settings get global wifi_on
+++ adb shell settings get global mobile_data
+++ adb shell settings get global bluetooth_on
+++ adb shell settings get global airplane_mode_on
+++ adb shell settings get system accelerometer_rotation
+++ adb shell settings get global zen_mode
+++ adb shell cmd uimode night
+++ adb shell settings get system screen_brightness
++ echo 'STATE sliders: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=255'
+STATE sliders: wifi=1 data=1 bt=1 air=0 rot=1 dnd=0 night=Night mode: no bright=255
++ adb exec-out screencap -p
++ tap 290 788
+++ at 290 788
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+290*s), int((2400-1308*s)*0.3+788*s))'
++ adb shell input tap 425 1300
++ sleep 4
++ sleep 3
+++ adb shell pidof screenrecord
++ echo 'record pid: 5197'
+record pid: 5197
++ open_panel
++ adb shell am start -n com.rockomnadzor.control/.OpenActivity
+Starting: Intent { cmp=com.rockomnadzor.control/.OpenActivity }
++ sleep 4
++ adb exec-out screencap -p
++ tap 290 788
+++ at 290 788
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+290*s), int((2400-1308*s)*0.3+788*s))'
++ adb shell input tap 425 1300
++ sleep 4
++ sleep 2
++ adb shell ls -la /sdcard/Movies
+total 1340
+drwxrws--- 2 u0_a189 media_rw    4096 2026-12-26 12:33 .thumbnails
+-rw-rw---- 1 u0_a189 media_rw 1349748 2026-12-26 12:35 control_1798288535925.mp4
++ open_panel
++ adb shell am start -n com.rockomnadzor.control/.OpenActivity
+Starting: Intent { cmp=com.rockomnadzor.control/.OpenActivity }
++ sleep 4
++ tap 699 655
+++ at 699 655
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+699*s), int((2400-1308*s)*0.3+655*s))'
++ adb shell input tap 1025 1105
++ sleep 4
++ adb exec-out screencap -p
++ tap 699 757
+++ at 699 757
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+699*s), int((2400-1308*s)*0.3+757*s))'
++ adb shell input tap 1025 1255
++ sleep 4
++ adb exec-out screencap -p
++ tap 220 766
+++ at 220 766
+++ python3 -c 's=min(1080/736,2400/1100); print(int((1080-736*s)/2+220*s), int((2400-1308*s)*0.3+766*s))'
++ adb shell input tap 322 1268
++ sleep 4
++ sleep 4
++ adb shell ls -la /sdcard/Pictures/Screenshots
+total 204
+-rw-rw---- 1 u0_a189 media_rw 202342 2026-12-26 12:36 control_1798288566544.png
++ open_panel
++ adb shell am start -n com.rockomnadzor.control/.OpenActivity
+Starting: Intent { cmp=com.rockomnadzor.control/.OpenActivity }
++ sleep 4
++ adb shell input swipe 540 2300 540 1200 200
++ sleep 3
++ adb exec-out screencap -p
++ adb shell input swipe 1070 420 800 420 250
++ sleep 3
++ adb exec-out screencap -p
++ adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
++ sleep 5
+++ adb shell settings get secure navigation_mode
++ echo 'NAV mode: 2'
+NAV mode: 2
++ adb shell am force-stop com.rockomnadzor.control
++ sleep 1
++ adb logcat -c
++ adb shell am start -W -n com.rockomnadzor.control/.MainActivity
+Starting: Intent { cmp=com.rockomnadzor.control/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.rockomnadzor.control/.MainActivity
+TotalTime: 683
+WaitTime: 688
+Complete
++ sleep 5
++ adb shell input keyevent HOME
++ sleep 3
++ adb exec-out screencap -p
++ adb shell input swipe 1075 500 750 500 250
++ sleep 3
++ adb exec-out screencap -p
++ adb shell input keyevent BACK
++ sleep 3
++ adb shell input tap 1060 500
++ sleep 3
++ adb exec-out screencap -p
++ adb shell input keyevent BACK
++ sleep 3
++ echo GESTURE-LOG
+GESTURE-LOG
++ adb logcat -d -s iosctl
++ grep -E 'handle|panel'
+12-26 12:36:41.649  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=73.0, y[0]=136.0, toolType[0]=TOOL_TYPE_FINGER, b
+12-26 12:36:41.685  5440  5440 I iosctl  : open panel, already=false
+12-26 12:36:43.507  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_CANCEL, actionButton=0, id[0]=0, x[0]=5.4003906, y[0]=136.0, toolType[0]=TOOL_TYPE_FI
+12-26 12:36:47.986  5440  5440 I iosctl  : hide panel
+12-26 12:36:50.552  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=58.0, y[0]=136.0, toolType[0]=TOOL_TYPE_FINGER, b
+12-26 12:36:50.552  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=58.0, y[0]=136.0, toolType[0]=TOOL_TYPE_FINGER, but
+12-26 12:36:50.552  5440  5440 I iosctl  : open panel, already=false
+12-26 12:36:54.779  5440  5440 I iosctl  : hide panel
++ adb shell am start -W -n com.rockomnadzor.control/.MainActivity
+Starting: Intent { cmp=com.rockomnadzor.control/.MainActivity }
+Warning: Activity not started, its current task has been brought to the front
+Status: ok
+LaunchState: HOT
+Activity: com.rockomnadzor.control/.MainActivity
+TotalTime: 89
+WaitTime: 142
+Complete
++ sleep 4
++ press 'Добавить кнопку в шторку'
++ dump
++ adb shell uiautomator dump /sdcard/ui.xml
++ adb pull /sdcard/ui.xml /tmp/ui.xml
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 11.2 MB/s (10007 bytes in 0.001s)
++ read PX PY
+++ WHAT='Добавить кнопку в шторку'
+++ python3 -c $'\nimport re,os\nx=open(\'/tmp/ui.xml\').read()\nfor n in re.findall(r\'<node [^>]*>\', x):\n    if re.search(r\'(text|content-desc)="[^"]*(\' + os.environ[\'WHAT\'] + \')\', n):\n        a,b,c,d=map(int,re.search(r\'bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"\', n).groups())\n        print((a+c)//2,(b+d)//2); break'
++ '[' -n 540 ']'
++ adb shell input tap 540 1221
++ sleep 3
++ adb exec-out screencap -p
++ adb logcat -d
++ grep -A30 'FATAL EXCEPTION'
++ head -60
++ adb logcat -d -s iosctl
++ grep -v pidof
++ tail -60
+--------- beginning of main
+12-26 12:36:33.126  5440  5440 I iosctl  : shell connected
+12-26 12:36:33.166  5440  5489 I iosctl  : $ appops set com.rockomnadzor.control SYSTEM_ALERT_WINDOW allow; cmd notification allow_listener com.rockomnadzor.control/com.rockomnadzor.control.MediaListener; pm grant com.rockomnadzor.control android.permission.POST_NOTIFICATIONS -> 
+12-26 12:36:41.649  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=73.0, y[0]=136.0, toolType[0]=TOOL_TYPE_FINGER, b
+12-26 12:36:41.685  5440  5440 I iosctl  : open panel, already=false
+12-26 12:36:43.507  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_CANCEL, actionButton=0, id[0]=0, x[0]=5.4003906, y[0]=136.0, toolType[0]=TOOL_TYPE_FI
+12-26 12:36:47.986  5440  5440 I iosctl  : hide panel
+12-26 12:36:50.552  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=58.0, y[0]=136.0, toolType[0]=TOOL_TYPE_FINGER, b
+12-26 12:36:50.552  5440  5440 I iosctl  : handle MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=58.0, y[0]=136.0, toolType[0]=TOOL_TYPE_FINGER, but
+12-26 12:36:50.552  5440  5440 I iosctl  : open panel, already=false
+12-26 12:36:54.779  5440  5440 I iosctl  : hide panel
