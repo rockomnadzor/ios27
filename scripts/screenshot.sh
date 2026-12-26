@@ -7,6 +7,7 @@ exec > >(tee shots/test.log) 2>&1
 adb shell settings put global hide_error_dialogs 1
 adb logcat -G 16M
 adb install app/build/outputs/apk/debug/app-debug.apk || exit 1
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null; }
 # нажать на элемент по тексту
@@ -34,6 +35,7 @@ adb shell am start -W -n $PKG/.MainActivity; sleep 6
 adb exec-out screencap -p > shots/1-setup.png
 press "Дать доступ"
 adb exec-out screencap -p > shots/2-ask.png
+dump; grep -o "text=\"[^\"]*\"" /tmp/ui.xml
 press "Allow all the time|Всегда|Разрешить"
 sleep 8
 adb exec-out screencap -p > shots/3-granted.png
