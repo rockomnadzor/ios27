@@ -12,10 +12,12 @@ import android.content.pm.ServiceInfo
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -65,14 +67,19 @@ class PanelService : Service() {
         if (!prefs.getBoolean("handle", true)) return
         val d = resources.displayMetrics.density
         val left = prefs.getBoolean("left", false)
-        val view = Handle(this, left) { open() }
         val params = WindowManager.LayoutParams(
-            (18 * d).toInt(), (110 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            (30 * d).toInt(), (130 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         )
         params.gravity = Gravity.TOP or if (left) Gravity.START else Gravity.END
-        params.y = (90 * d).toInt()
+        params.y = prefs.getInt("y", (90 * d).toInt())
+        val view = Handle(this, left, { open() }) { view, dy, done ->
+            // долгое нажатие и перетаскивание меняют высоту ручки
+            params.y = (params.y + dy).coerceIn(0, resources.displayMetrics.heightPixels - params.height)
+            windows.updateViewLayout(view, params)
+            if (done) prefs.edit().putInt("y", params.y).apply()
+        }
         windows.addView(view, params)
         handle = view
         // служба могла перезапустить ручку, пока панель открыта
@@ -118,39 +125,83 @@ class PanelService : Service() {
         super.onDestroy()
     }
 
-    /** Полоска у края: потяни к центру экрана. */
+    /** Полоска у края: нажми или потяни к центру экрана. */
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private class Handle(context: Context, private val left: Boolean, private val open: () -> Unit) : View(context) {
+    private class Handle(
+        context: Context,
+        private val left: Boolean,
+        private val open: () -> Unit,
+        private val move: (View, Int, Boolean) -> Unit,
+    ) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val d = resources.displayMetrics.density
         private var startX = 0f
         private var startY = 0f
+        private var lastY = 0f
+        private var moving = false
+        private var opened = false
+        private val hold = Runnable {
+            moving = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            invalidate()
+        }
 
         init {
             contentDescription = "Открыть пункт управления"
         }
 
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // иначе при управлении жестами свайп от края уходит системе как «Назад»
+            if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(Rect(0, 0, r - l, b - t))
+        }
+
         override fun onDraw(canvas: Canvas) {
-            val d = resources.displayMetrics.density
-            val x = if (left) 2 * d else width - 7 * d
+            val wide = if (moving) 10 else 6
+            val x = if (left) 2 * d else width - (wide + 2) * d
             paint.color = 0x55000000
-            canvas.drawRoundRect(x - d, 10 * d, x + 6 * d, height - 10 * d, 4 * d, 4 * d, paint)
-            paint.color = 0xCCFFFFFF.toInt()
-            canvas.drawRoundRect(x, 11 * d, x + 5 * d, height - 11 * d, 3 * d, 3 * d, paint)
+            canvas.drawRoundRect(x - d, 12 * d, x + (wide + 1) * d, height - 12 * d, 5 * d, 5 * d, paint)
+            paint.color = 0xD9FFFFFF.toInt()
+            canvas.drawRoundRect(x, 13 * d, x + wide * d, height - 13 * d, 4 * d, 4 * d, paint)
+        }
+
+        private fun trigger() {
+            if (opened) return
+            opened = true
+            removeCallbacks(hold)
+            open()
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            val dx = (event.rawX - startX) * if (left) 1 else -1
+            val dy = event.rawY - startY
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
                     startY = event.rawY
+                    lastY = startY
+                    moving = false
+                    opened = false
+                    postDelayed(hold, 450)
+                }
+                MotionEvent.ACTION_MOVE -> if (moving) {
+                    move(this, (event.rawY - lastY).toInt(), false)
+                    lastY = event.rawY
+                } else {
+                    if (abs(dx) > 8 * d || abs(dy) > 8 * d) removeCallbacks(hold)
+                    // открываем сразу, не дожидаясь, пока палец отпустят
+                    if (dx > 10 * d || dy > 30 * d) trigger()
                 }
                 MotionEvent.ACTION_UP -> {
-                    val inward = (event.rawX - startX) * if (left) 1 else -1
-                    val d = resources.displayMetrics.density
-                    // свайп внутрь, вниз или простое нажатие
-                    if (inward > 16 * d || event.rawY - startY > 30 * d ||
-                        abs(inward) < 8 * d && abs(event.rawY - startY) < 8 * d
-                    ) open()
+                    removeCallbacks(hold)
+                    if (moving) move(this, 0, true) else if (abs(dx) < 8 * d && abs(dy) < 8 * d) trigger()
+                    moving = false
+                    invalidate()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(hold)
+                    moving = false
+                    invalidate()
                 }
             }
             return true

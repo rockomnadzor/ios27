@@ -1,6 +1,9 @@
 package com.rockomnadzor.control
 
 import android.app.Activity
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -70,6 +73,23 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Кнопка в быстрых настройках открывает панель при любом способе навигации. */
+    private fun addTile() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            getSystemService(StatusBarManager::class.java).requestAddTileService(
+                ComponentName(this, PanelTile::class.java), "Пункт управления",
+                Icon.createWithResource(this, R.drawable.tile), mainExecutor,
+            ) { result ->
+                if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                    Toast.makeText(this, "Кнопка уже в шторке", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else {
+            Toast.makeText(this, "Открой шторку, нажми на карандаш и перетащи «Пункт управления»",
+                Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun open(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
@@ -136,6 +156,7 @@ class MainActivity : Activity() {
                 if (Settings.canDrawOverlays(this)) PanelService.start(this, PanelService.OPEN)
                 else Toast.makeText(this, "Сначала разреши показ поверх приложений", Toast.LENGTH_SHORT).show()
             },
+            row("Добавить кнопку в шторку", blue) { addTile() },
             row("Показывать, что играет (доступ)", blue) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             },
@@ -143,7 +164,8 @@ class MainActivity : Activity() {
 
         root.section(
             "Как открывать",
-            "Потяни полоску у края к центру экрана. Ещё можно добавить кнопку «Пункт управления» в системную шторку. " +
+            "Нажми на полоску у края или потяни её к центру экрана. Чтобы передвинуть полоску выше или ниже, задержи на ней палец и тяни. " +
+                "Ещё надёжнее кнопка в системной шторке. " +
                 "Долгое нажатие на плитку открывает её настройки. Значки справа или свайп листают страницы, свайп вверх от нижнего края или нажатие мимо закрывают панель.",
             toggle("Ручка у края", prefs.getBoolean("handle", true)) {
                 prefs.edit().putBoolean("handle", it).apply()
