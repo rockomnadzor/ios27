@@ -203,7 +203,8 @@ class IslandView(
         params.width = newWidth
         params.height = newHeight
         params.flags = flags
-        if (isAttachedToWindow) windows.updateViewLayout(this, params)
+        // parent появляется сразу после addView, раньше чем isAttachedToWindow
+        if (parent != null) windows.updateViewLayout(this, params)
     }
 
     private fun advance() {
