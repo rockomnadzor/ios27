@@ -79,10 +79,20 @@ adb exec-out screencap -p > shots/10-handle.png
 # управление жестами: полоска должна открывать панель, а не срабатывать как «Назад»
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 5
 echo "NAV mode: $(adb shell settings get secure navigation_mode)"
-adb shell am start -W -n $PKG/.MainActivity; sleep 4
-adb shell input swipe 1078 420 700 420 200; sleep 3
+adb shell am force-stop $PKG; sleep 1
+adb logcat -c
+adb shell am start -W -n $PKG/.MainActivity; sleep 5
+# полоска на главном экране: свайп и отдельно нажатие
+adb shell input keyevent HOME; sleep 3
+adb exec-out screencap -p > shots/15-home.png
+adb shell input swipe 1075 500 750 500 250; sleep 3
 adb exec-out screencap -p > shots/13-gesture.png
 adb shell input keyevent BACK; sleep 3
+adb shell input tap 1060 500; sleep 3
+adb exec-out screencap -p > shots/16-tap.png
+adb shell input keyevent BACK; sleep 3
+echo GESTURE-LOG; adb logcat -d -s iosctl | grep -E "handle|panel"
+adb shell am start -W -n $PKG/.MainActivity; sleep 4
 press "Добавить кнопку в шторку"
 adb exec-out screencap -p > shots/14-tile.png
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60

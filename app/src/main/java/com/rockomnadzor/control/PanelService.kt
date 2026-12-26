@@ -16,6 +16,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -87,6 +88,7 @@ class PanelService : Service() {
     }
 
     private fun open() {
+        Log.i("iosctl", "open panel, already=${panel != null}")
         if (panel != null) return
         val view = PanelView(this) { hide() }
         val params = WindowManager.LayoutParams(
@@ -113,6 +115,7 @@ class PanelService : Service() {
     }
 
     private fun hide() {
+        Log.i("iosctl", "hide panel")
         panel?.let { windows.removeView(it) }
         panel = null
         handle?.visibility = View.VISIBLE
@@ -175,6 +178,7 @@ class PanelService : Service() {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             val dx = (event.rawX - startX) * if (left) 1 else -1
             val dy = event.rawY - startY
+            if (event.actionMasked != MotionEvent.ACTION_MOVE) Log.i("iosctl", "handle $event".take(120))
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
