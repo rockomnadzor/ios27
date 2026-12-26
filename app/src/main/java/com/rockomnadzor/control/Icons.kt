@@ -180,6 +180,57 @@ object Icons {
                 fill(); c.round(-9f, -17f, 9f, -9f, 2f)
                 for (i in -1..1) for (j in 0..2) c.drawCircle(i * 7.5f, -1f + j * 7.5f, 2.8f, paint)
             }
+            "wifiOff" -> {
+                shape(c, "wifi")
+                line(4.5f); c.drawLine(-19f, -16f, 17f, 19f, paint)
+            }
+            "link", "linkOff" -> {
+                line(4f)
+                c.round(-23f, -10f, 5f, 8f, 9f)
+                c.round(-5f, -6f, 23f, 12f, 9f)
+                if (name == "linkOff") c.drawLine(-17f, -17f, 17f, 19f, paint)
+            }
+            "globe" -> {
+                line(3.2f)
+                c.drawCircle(0f, -6f, 16f, paint)
+                box.set(-7f, -22f, 7f, 10f); c.drawOval(box, paint)
+                c.drawLine(-16f, -6f, 16f, -6f, paint)
+                c.drawLine(0f, 10f, 0f, 19f, paint); c.drawLine(-18f, 19f, 18f, 19f, paint)
+                fill(); c.drawCircle(0f, 19f, 4.5f, paint)
+            }
+            "song" -> {
+                line(4.2f)
+                val heights = floatArrayOf(6f, 15f, 22f, 10f, 17f)
+                heights.forEachIndexed { i, h -> c.drawLine(-21f + i * 7.5f, -h, -21f + i * 7.5f, h, paint) }
+                c.drawCircle(15f, 9f, 8f, paint); c.drawLine(21f, 15f, 26f, 20f, paint)
+            }
+            "heart" -> {
+                fill()
+                val p = Path().apply {
+                    moveTo(0f, 20f)
+                    cubicTo(-34f, -2f, -18f, -30f, 0f, -12f)
+                    cubicTo(18f, -30f, 34f, -2f, 0f, 20f)
+                }
+                c.drawPath(p, paint)
+            }
+            "note" -> {
+                fill()
+                c.drawCircle(-11f, 14f, 7f, paint); c.drawCircle(13f, 9f, 7f, paint)
+                c.poly(-7.5f, -15f, 20f, -22f, 20f, -13f, -7.5f, -6f)
+                line(3.5f); c.drawLine(-5.5f, -12f, -5.5f, 14f, paint); c.drawLine(18.5f, -18f, 18.5f, 9f, paint)
+            }
+            "antenna" -> {
+                line(3.5f)
+                c.arc(0f, -6f, 11f, 135f, 90f); c.arc(0f, -6f, 11f, -45f, 90f)
+                c.arc(0f, -6f, 20f, 135f, 90f); c.arc(0f, -6f, 20f, -45f, 90f)
+                c.drawLine(0f, -2f, 0f, 20f, paint)
+                fill(); c.drawCircle(0f, -6f, 4f, paint)
+            }
+            "updown" -> {
+                line(4f)
+                val p = Path().apply { moveTo(-9f, -6f); lineTo(0f, -16f); lineTo(9f, -6f); moveTo(-9f, 6f); lineTo(0f, 16f); lineTo(9f, 6f) }
+                c.drawPath(p, paint)
+            }
             "gear" -> {
                 line(5f); c.drawCircle(0f, 0f, 13f, paint)
                 for (i in 0 until 8) {

@@ -44,33 +44,37 @@ open_panel() { adb shell am start -n $PKG/.OpenActivity; sleep 4; }
 open_panel
 adb exec-out screencap -p > shots/4-panel.png
 # координаты макета 736×1308 → пиксели (экран 1080×2400)
-at() { python3 -c "s=min(1080/736,2400/1308); print(int((1080-736*s)/2+$1*s), int((2400-1308*s)/2+$2*s))"; }
+at() { python3 -c "s=min(1080/736,2400/1100); print(int((1080-736*s)/2+$1*s), int((2400-1308*s)*0.3+$2*s))"; }
 tap() { adb shell input tap $(at $1 $2); sleep 4; }
 state() {
   echo "STATE $1: wifi=$(adb shell settings get global wifi_on) data=$(adb shell settings get global mobile_data) bt=$(adb shell settings get global bluetooth_on) air=$(adb shell settings get global airplane_mode_on) rot=$(adb shell settings get system accelerometer_rotation) dnd=$(adb shell settings get global zen_mode) night=$(adb shell cmd uimode night) bright=$(adb shell settings get system screen_brightness)"
 }
 state before
-tap 148 364; tap 304 336; tap 135 533; tap 134 689; tap 135 999; tap 248 336
+tap 148 308; tap 290 477; tap 135 943; tap 134 632; tap 445 788; tap 248 279
 state toggled
 adb exec-out screencap -p > shots/5-toggled.png
-tap 148 364; tap 304 336; tap 135 533; tap 134 689; tap 135 999; tap 248 336
+tap 148 308; tap 290 477; tap 135 943; tap 134 632; tap 445 788; tap 248 279
 state restored
-tap 148 237; state airplane-on
+tap 148 180; state airplane-on
+tap 135 943
 adb exec-out screencap -p > shots/6-airplane.png
-tap 148 237; state airplane-off
-adb shell input swipe $(at 446 720) $(at 446 500) 600; sleep 3
-adb shell input swipe $(at 601 720) $(at 601 560) 600; sleep 3
+tap 135 943; tap 148 180; state airplane-off
+adb shell input swipe $(at 446 640) $(at 446 420) 600; sleep 3
+adb shell input swipe $(at 601 640) $(at 601 500) 600; sleep 3
 state sliders
 adb exec-out screencap -p > shots/7-sliders.png
-tap 601 844; sleep 3; echo "record pid: $(adb shell pidof screenrecord)"
+tap 290 788; sleep 3; echo "record pid: $(adb shell pidof screenrecord)"
 open_panel; adb exec-out screencap -p > shots/8-recording.png
-tap 601 844; sleep 2; adb shell ls -la /sdcard/Movies
-tap 290 999; sleep 4; adb shell ls -la /sdcard/Pictures/Screenshots
-# свайп вверх закрывает, ручка открывает снова
+tap 290 788; sleep 2; adb shell ls -la /sdcard/Movies
 open_panel
-adb shell input swipe 540 2100 540 1200 200; sleep 3
+tap 699 655; adb exec-out screencap -p > shots/11-player.png
+tap 699 757; adb exec-out screencap -p > shots/12-connect.png
+tap 220 766; sleep 4; adb shell ls -la /sdcard/Pictures/Screenshots
+# нажатие мимо закрывает, ручка открывает снова
+open_panel
+adb shell input swipe 540 2300 540 1200 200; sleep 3
 adb exec-out screencap -p > shots/9-closed.png
 adb shell input swipe 1070 420 800 420 250; sleep 3
 adb exec-out screencap -p > shots/10-handle.png
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60
-adb logcat -d -s iosctl | tail -60
+adb logcat -d -s iosctl | grep -v pidof | tail -60

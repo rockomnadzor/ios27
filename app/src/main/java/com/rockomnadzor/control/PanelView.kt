@@ -18,6 +18,9 @@ import android.graphics.Typeface
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.nfc.NfcAdapter
 import android.os.BatteryManager
@@ -45,45 +48,87 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private class Item(
         val id: String,
         val box: RectF,
-        val icon: String = "",
-        val iconSize: Float = 48f,
+        val page: Int,
+        val icon: String = id,
+        val iconSize: Float = 58f,
+        val title: String = "",
     ) {
-        var on = false
         var press = 0f
         var speed = 0f
     }
 
-    private fun circle(id: String, x: Float, y: Float, r: Float, icon: String = id, size: Float = 58f) =
-        Item(id, RectF(x - r, y - r, x + r, y + r), icon, size)
+    private fun circle(id: String, x: Float, y: Float, r: Float, size: Float, icon: String = id, page: Int = 0) =
+        Item(id, RectF(x - r, y - r, x + r, y + r), page, icon, size)
 
-    private val cards = listOf(RectF(73f, 161f, 352f, 440f), RectF(384f, 161f, 663f, 440f))
+    private fun pill(id: String, title: String, column: Int, row: Int, icon: String = id): Item {
+        val x = 73f + column * 303f
+        val y = 104f + row * 150f
+        return Item(id, RectF(x, y, x + 287f, y + 124f), 2, icon, 46f, title)
+    }
+
     private val items = listOf(
-        circle("plane", 148f, 237f, 51f, size = 52f),
-        circle("share", 276f, 237f, 51f, size = 50f),
-        circle("wifi", 148f, 364f, 51f, size = 56f),
-        circle("cell", 248f, 336f, 23f, size = 30f),
-        circle("bluetooth", 304f, 336f, 23f, size = 28f),
-        circle("vpn", 248f, 392f, 23f, size = 28f),
-        circle("hotspot", 304f, 392f, 23f, size = 28f),
-        circle("output", 601f, 224f, 37f, size = 40f),
-        circle("prev", 446f, 395f, 38f, size = 52f),
-        circle("play", 525f, 395f, 40f, size = 50f),
-        circle("next", 601f, 395f, 38f, size = 52f),
-        circle("rotation", 135f, 533f, 63f, size = 72f),
-        circle("mirror", 290f, 533f, 63f, size = 66f),
-        Item("focus", RectF(73f, 627f, 352f, 751f)),
-        Item("brightness", RectF(384f, 471f, 508f, 751f), "sun", 52f),
-        Item("volume", RectF(539f, 471f, 663f, 751f), "speaker", 52f),
-        circle("torch", 135f, 844f, 63f),
-        circle("qr", 290f, 844f, 63f),
-        circle("battery", 445f, 844f, 63f, size = 66f),
-        circle("record", 601f, 844f, 63f),
-        circle("contrast", 135f, 999f, 63f),
-        circle("shot", 290f, 999f, 63f),
-        circle("nfc", 445f, 999f, 63f),
-        circle("calc", 601f, 999f, 63f),
-        circle("gear", 368f, 1150f, 42f, size = 44f),
+        circle("plane", 148f, 180f, 51f, 54f),
+        circle("share", 276f, 180f, 51f, 50f),
+        circle("wifi", 148f, 308f, 51f, 56f),
+        circle("cell", 248f, 279f, 23f, 30f),
+        circle("bluetooth", 304f, 279f, 23f, 28f),
+        circle("hotspot", 248f, 336f, 23f, 34f),
+        circle("vpn", 304f, 336f, 23f, 32f),
+        circle("output", 601f, 168f, 37f, 40f),
+        circle("prev", 446f, 339f, 38f, 52f),
+        circle("play", 525f, 339f, 40f, 50f),
+        circle("next", 601f, 339f, 38f, 52f),
+        circle("cell", 135f, 477f, 63f, 74f),
+        circle("bluetooth", 290f, 477f, 63f, 66f),
+        Item("focus", RectF(73f, 570f, 352f, 694f), 0),
+        Item("brightness", RectF(384f, 415f, 508f, 695f), 0, "sun", 56f),
+        Item("volume", RectF(539f, 415f, 663f, 695f), 0, "speaker", 56f),
+        circle("torch", 135f, 788f, 63f, 60f),
+        circle("record", 290f, 788f, 63f, 60f),
+        circle("contrast", 445f, 788f, 63f, 62f),
+        circle("song", 601f, 788f, 63f, 62f),
+        circle("rotation", 135f, 943f, 63f, 74f),
+        circle("hotspot", 290f, 943f, 63f, 74f),
+        circle("calc", 445f, 943f, 63f, 64f),
+        circle("vpn", 601f, 943f, 63f, 64f),
+        // вторая страница: плеер
+        circle("output", 601f, 180f, 40f, 44f, page = 1),
+        circle("prev", 240f, 850f, 60f, 80f, page = 1),
+        circle("play", 368f, 850f, 62f, 74f, page = 1),
+        circle("next", 496f, 850f, 60f, 80f, page = 1),
+        // третья страница: всё о связи и то, что не поместилось на первой
+        pill("plane", "Авиарежим", 0, 0),
+        pill("wifi", "Wi-Fi", 1, 0),
+        pill("cell", "Данные", 0, 1),
+        pill("bluetooth", "Bluetooth", 1, 1),
+        pill("hotspot", "Модем", 0, 2),
+        pill("vpn", "VPN", 1, 2),
+        pill("nfc", "NFC", 0, 3),
+        pill("mirror", "Экран", 1, 3),
+        pill("shot", "Снимок", 0, 4),
+        pill("qr", "Камера", 1, 4),
+        pill("battery", "Экономия", 0, 5),
+        pill("gear", "Настройки", 1, 5),
     )
+    private val pages = listOf(
+        circle("page0", 700f, 550f, 34f, 38f, "heart", -1),
+        circle("page1", 699f, 655f, 34f, 38f, "note", -1),
+        circle("page2", 699f, 757f, 34f, 42f, "antenna", -1),
+    )
+    private val state = HashSet<String>()
+    private var page = 0
+    private var position = 0f
+    private var positionSpeed = 0f
+
+    private fun set(id: String, on: Boolean) {
+        if (on) state.add(id) else state.remove(id)
+    }
+
+    private fun cardsOf(page: Int) = when (page) {
+        0 -> listOf(RectF(73f, 104f, 352f, 383f), RectF(384f, 104f, 663f, 383f))
+        1 -> listOf(RectF(73f, 104f, 663f, 944f))
+        else -> emptyList()
+    }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val box = RectF()
@@ -117,8 +162,15 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private var held = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val longPress = Runnable {
-        val item = active ?: return@Runnable
+        val item = active
         held = true
+        if (item == null) {
+            // долгое нажатие по пустому месту открывает настройки приложения
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            openSettings("gear")
+            return@Runnable
+        }
+        if (item.page < 0) return@Runnable
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         openSettings(item.id)
     }
@@ -126,7 +178,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private val torch = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
             if (cameraId != torchId()) return
-            item("torch").on = enabled
+            set("torch", enabled)
             invalidate()
         }
     }
@@ -144,8 +196,6 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         isFocusableInTouchMode = true
         isHapticFeedbackEnabled = true
     }
-
-    private fun item(id: String) = items.first { it.id == id }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -184,18 +234,22 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
 
     /** Читает всё, что можно узнать без особых прав. */
     private fun refresh() {
-        item("plane").on = global(Settings.Global.AIRPLANE_MODE_ON) != 0
-        item("wifi").on = context.applicationContext.getSystemService(WifiManager::class.java).isWifiEnabled
-        item("cell").on = global("mobile_data") != 0
-        item("bluetooth").on = global("bluetooth_on") != 0
-        item("rotation").on = system(Settings.System.ACCELEROMETER_ROTATION, 1) == 0
-        item("focus").on = global("zen_mode") != 0
-        item("battery").on = context.getSystemService(PowerManager::class.java).isPowerSaveMode
-        item("contrast").on = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
-        item("nfc").on = runCatching { NfcAdapter.getDefaultAdapter(context)?.isEnabled == true }.getOrDefault(false)
+        set("plane", global(Settings.Global.AIRPLANE_MODE_ON) != 0)
+        set("wifi", context.applicationContext.getSystemService(WifiManager::class.java).isWifiEnabled)
+        set("cell", global("mobile_data") != 0 && "plane" !in state)
+        set("bluetooth", global("bluetooth_on").let { it != 0 })
+        set("vpn", runCatching {
+            val net = context.getSystemService(ConnectivityManager::class.java)
+            net.allNetworks.any { net.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+        }.getOrDefault(false))
+        set("rotation", system(Settings.System.ACCELEROMETER_ROTATION, 1) == 0)
+        set("focus", global("zen_mode") != 0)
+        set("battery", context.getSystemService(PowerManager::class.java).isPowerSaveMode)
+        set("contrast", resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES)
+        set("nfc", runCatching { NfcAdapter.getDefaultAdapter(context)?.isEnabled == true }.getOrDefault(false))
         Shell.run(context, "pidof screenrecord") {
-            item("record").on = it.isNotBlank()
+            set("record", it.isNotBlank())
             invalidate()
         }
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -222,12 +276,13 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
 
     private fun flip(item: Item, enable: String, disable: String) {
         if (!Shell.granted()) return openSettings(item.id)
-        item.on = !item.on
-        shell(if (item.on) enable else disable)
+        set(item.id, item.id !in state)
+        shell(if (item.id in state) enable else disable)
     }
 
     private fun tap(item: Item) {
         when (item.id) {
+            "page0", "page1", "page2" -> turn(item.id.last() - '0')
             "plane" -> flip(item, "cmd connectivity airplane-mode enable", "cmd connectivity airplane-mode disable")
             "wifi" -> flip(item, "svc wifi enable", "svc wifi disable")
             "cell" -> flip(item, "svc data enable", "svc data disable")
@@ -238,15 +293,20 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             "focus" -> flip(item, "cmd notification set_dnd priority", "cmd notification set_dnd off")
             "battery" -> flip(item, "cmd power set-mode 1", "cmd power set-mode 0")
             "contrast" -> flip(item, "cmd uimode night yes", "cmd uimode night no")
-            "record" -> record(item)
+            "record" -> record()
             "shot" -> screenshot()
-            "torch" -> torchId()?.let { runCatching { camera.setTorchMode(it, !item.on) } }
+            "torch" -> torchId()?.let { runCatching { camera.setTorchMode(it, "torch" !in state) } }
             "prev" -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             "play" -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             "next" -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
             else -> openSettings(item.id)
         }
         invalidate()
+    }
+
+    private fun turn(to: Int) {
+        page = to.coerceIn(0, pages.lastIndex)
+        animateNow()
     }
 
     private fun torchId(): String? = runCatching {
@@ -261,10 +321,10 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         ui.postDelayed({ if (isAttachedToWindow) refresh() }, 400)
     }
 
-    private fun record(item: Item) {
+    private fun record() {
         if (!Shell.granted()) return shell("true")
-        item.on = !item.on
-        if (item.on) {
+        set("record", "record" !in state)
+        if ("record" in state) {
             shell("mkdir -p /sdcard/Movies; screenrecord --time-limit 180 " +
                 "/sdcard/Movies/control_${System.currentTimeMillis()}.mp4 >/dev/null 2>&1 &")
             Toast.makeText(context, "Запись экрана: без звука, до 3 минут", Toast.LENGTH_SHORT).show()
@@ -296,7 +356,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             "plane" -> Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
             "cell" -> Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)
             "vpn" -> Intent(Settings.ACTION_VPN_SETTINGS)
-            "hotspot" -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            "hotspot" -> Intent("android.settings.TETHER_SETTINGS")
             "share" -> Intent("com.google.android.gms.settings.NEARBY_SHARING")
             "nfc" -> Intent(Settings.ACTION_NFC_SETTINGS)
             "mirror" -> Intent(Settings.ACTION_CAST_SETTINGS)
@@ -307,6 +367,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             "qr" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             "calc" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)
             "gear" -> Intent(context, MainActivity::class.java)
+            "song" -> context.packageManager.getLaunchIntentForPackage("com.shazam.android")
+                ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://www.shazam.com"))
             else -> return
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
@@ -337,10 +399,11 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 dragged = false
                 held = false
                 // у маленьких кружков зона нажатия чуть больше самих кружков
-                active = items.firstOrNull { it.box.contains(x, y) }
-                    ?: items.firstOrNull { it.box.width() < 60 && RectF(it.box).apply { inset(-5f, -5f) }.contains(x, y) }
+                val visible = items.filter { it.page == page } + pages
+                active = visible.firstOrNull { it.box.contains(x, y) }
+                    ?: visible.firstOrNull { it.box.width() < 60 && RectF(it.box).apply { inset(-5f, -5f) }.contains(x, y) }
                 startValue = if (active?.id == "volume") volume else brightness
-                if (active != null) ui.postDelayed(longPress, 450)
+                ui.postDelayed(longPress, 450)
                 animateNow()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -358,15 +421,23 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 ui.removeCallbacks(longPress)
                 val item = active
                 active = null
-                if (item == null) {
-                    // нажатие мимо или свайп вверх закрывают панель
-                    val onCard = cards.any { it.contains(x, y) }
-                    if (!onCard || downY - event.y > 120 * scale) dismiss()
-                } else if (!held && !dragged && !slider(item)) {
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    tap(item)
-                } else if (slider(item) && dragged) {
-                    flushBrightness()
+                val swipe = downY - event.y
+                if (held) {
+                    // долгое нажатие уже всё сделало
+                } else if (item != null && slider(item)) {
+                    if (dragged) flushBrightness()
+                } else if (dragged && abs(swipe) > 90 * scale) {
+                    // свайп листает страницы, на последней (и от нижнего края) вверх закрывает
+                    val fromBottom = downY > height * 0.85f
+                    if (swipe > 0 && (fromBottom || page == pages.lastIndex)) dismiss()
+                    else turn(page + if (swipe > 0) 1 else -1)
+                } else if (!dragged) {
+                    if (item != null) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        tap(item)
+                    } else if (cardsOf(page).none { it.contains(x, y) }) {
+                        dismiss()
+                    }
                 }
                 animateNow()
             }
@@ -423,9 +494,9 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        scale = min(w / 736f, h / 1308f)
+        scale = min(w / 736f, h / 1100f)
         left0 = (w - 736f * scale) / 2
-        top0 = (h - 1308f * scale) / 2
+        top0 = ((h - 1308f * scale) * 0.3f).coerceAtLeast(0f)
         appear = 0f
         animateNow()
     }
@@ -442,7 +513,10 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             appearSpeed += (target - appear) * 320f * dt
             appearSpeed -= appearSpeed * 30f * dt
             appear += appearSpeed * dt
-            for (item in items) {
+            positionSpeed += (page - position) * 220f * dt
+            positionSpeed -= positionSpeed * 27f * dt
+            position += positionSpeed * dt
+            for (item in items + pages) {
                 val press = if (item === active) 1f else 0f
                 item.speed += (press - item.press) * 500f * dt
                 item.speed -= item.speed * 28f * dt
@@ -451,7 +525,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             left -= dt
         }
         if (abs((if (closing) 0f else 1f) - appear) > 0.002f) moving = true
-        if (items.any { abs((if (it === active) 1f else 0f) - it.press) > 0.002f }) moving = true
+        if ((items + pages).any { abs((if (it === active) 1f else 0f) - it.press) > 0.002f }) moving = true
+        if (abs(page - position) > 0.001f || abs(positionSpeed) > 0.01f) moving = true
         if (closing && appear < 0.05f) {
             frame = 0L
             post(close)
@@ -463,18 +538,30 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     override fun onDraw(canvas: Canvas) {
         advance()
         val shown = appear.coerceIn(0f, 1f)
-        canvas.drawColor((((if (blurred) 0x66 else 0xE6) * shown).toInt() shl 24) or 0x3C3C40)
+        canvas.drawColor((((if (blurred) 0x55 else 0xE6) * shown).toInt() shl 24) or 0x2A2624)
         val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * shown).toInt())
+        status(canvas)
         canvas.translate(left0, top0)
         canvas.scale(scale, scale)
         // плитки «собираются» из чуть увеличенного состояния
         val zoom = 1f + (1f - appear) * 0.12f
-        canvas.scale(zoom, zoom, 368f, 560f)
+        canvas.scale(zoom, zoom, 368f, 520f)
 
-        status(canvas)
-        cards.forEach { glass(canvas, it, 60f, 0x30) }
-        media(canvas)
-        items.forEach { draw(canvas, it) }
+        for (number in 0..pages.lastIndex) {
+            val distance = number - position
+            if (abs(distance) >= 0.98f) continue
+            val save = canvas.saveLayerAlpha(-80f, -300f, 820f, 1700f, (255 * (1 - abs(distance))).toInt())
+            canvas.translate(0f, distance * 900f)
+            cardsOf(number).forEach { glass(canvas, it, 60f, 0x3A) }
+            if (number == 0) media(canvas)
+            if (number == 1) player(canvas)
+            items.forEach { if (it.page == number) draw(canvas, it) }
+            canvas.restoreToCount(save)
+        }
+        pages.forEachIndexed { number, item ->
+            Icons.draw(canvas, item.icon, item.box.centerX(), item.box.centerY(),
+                item.iconSize * (1 - item.press * 0.15f), if (number == page) -1 else 0x80FFFFFF.toInt())
+        }
         canvas.restoreToCount(layer)
     }
 
@@ -492,18 +579,39 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         canvas.drawText(text, x, y, paint)
     }
 
+    /** Строка статуса у самого верха экрана. */
     private fun status(canvas: Canvas) {
-        Icons.draw(canvas, "cell", 105f, 86f, 44f, -1)
-        label(canvas, carrier, 134f, 97f, 27f, -1, 600)
-        label(canvas, "$battery%", 585f, 97f, 27f, -1, 600, Paint.Align.RIGHT)
+        val inset = if (android.os.Build.VERSION.SDK_INT >= 28) rootWindowInsets?.displayCutout?.safeInsetTop ?: 0 else 0
+        val y = maxOf(inset / 2f, 28f * scale)
+        val save = canvas.save()
+        canvas.translate(left0, y)
+        canvas.scale(scale, scale)
+        if ("plane" in state) {
+            Icons.draw(canvas, "plane", 101f, 0f, 30f, -1)
+        } else {
+            Icons.draw(canvas, "cell", 101f, -1f, 40f, -1)
+            label(canvas, carrier, 130f, 10f, 27f, -1, 600)
+        }
+        label(canvas, "$battery%", 585f, 10f, 28f, -1, 600, Paint.Align.RIGHT)
+        if ("rotation" in state) {
+            val x = 585f - paint.measureText("$battery%") - 22f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2.5f
+            canvas.drawCircle(x, 0f, 11f, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawRoundRect(x - 5f, -1f, x + 5f, 6f, 1.5f, 1.5f, paint)
+            paint.style = Paint.Style.STROKE
+            canvas.drawCircle(x, -1f, 3f, paint)
+        }
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
         paint.color = 0xAAFFFFFF.toInt()
-        canvas.drawRoundRect(596f, 76f, 643f, 99f, 8f, 8f, paint)
+        canvas.drawRoundRect(596f, -12f, 643f, 12f, 8f, 8f, paint)
         paint.style = Paint.Style.FILL
-        canvas.drawRoundRect(646f, 83f, 650f, 92f, 2f, 2f, paint)
+        canvas.drawRoundRect(646f, -5f, 650f, 5f, 2f, 2f, paint)
         paint.color = -1
-        canvas.drawRoundRect(600f, 80f, 600f + 39f * battery / 100f, 95f, 5f, 5f, paint)
+        canvas.drawRoundRect(600f, -8f, 600f + 39f * battery / 100f, 8f, 5f, 5f, paint)
+        canvas.restoreToCount(save)
     }
 
     /** Стеклянная пластина: полупрозрачная заливка и блик по кромке сверху-слева и снизу-справа. */
@@ -525,34 +633,49 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         paint.style = Paint.Style.FILL
     }
 
-    private fun media(canvas: Canvas) {
-        val cover = art
-        box.set(409f, 187f, 505f, 282f)
-        if (cover != null) {
+    private fun cover(canvas: Canvas, rect: RectF, radius: Float) {
+        val picture = art
+        box.set(rect)
+        if (picture != null) {
             val save = canvas.save()
             clip.reset()
-            clip.addRoundRect(box, 18f, 18f, Path.Direction.CW)
+            clip.addRoundRect(box, radius, radius, Path.Direction.CW)
             canvas.clipPath(clip)
-            canvas.drawBitmap(cover, null, box, paint)
+            paint.isFilterBitmap = true
+            canvas.drawBitmap(picture, null, box, paint)
             canvas.restoreToCount(save)
         } else {
+            paint.shader = null
             paint.color = 0x22FFFFFF
             paint.style = Paint.Style.FILL
-            canvas.drawRoundRect(box, 18f, 18f, paint)
+            canvas.drawRoundRect(box, radius, radius, paint)
+            Icons.draw(canvas, "note", rect.centerX(), rect.centerY(), rect.width() * 0.5f, 0x55FFFFFF)
         }
-        fun fit(text: String, size: Float): String {
-            paint.textSize = size
-            val count = paint.breakText(text, true, 236f, null)
-            return if (count >= text.length) text else text.take((count - 1).coerceAtLeast(0)) + "…"
-        }
+    }
+
+    private fun fit(text: String, size: Float, width: Float): String {
         paint.typeface = font
+        paint.textSize = size
+        val count = paint.breakText(text, true, width, null)
+        return if (count >= text.length) text else text.take((count - 1).coerceAtLeast(0)) + "…"
+    }
+
+    private fun media(canvas: Canvas) {
+        cover(canvas, RectF(409f, 131f, 505f, 226f), 20f)
         val playing = media
         if (playing == null) {
-            label(canvas, "Не играет", 413f, 336f, 27f, -1, 600)
+            label(canvas, "Not Playing", 413f, 278f, 26f, -1, 600)
         } else {
-            label(canvas, fit(playing.title, 25f), 413f, 320f, 25f, -1, 600)
-            label(canvas, fit(playing.artist, 21f), 413f, 348f, 21f, 0xB0FFFFFF.toInt())
+            label(canvas, fit(playing.title, 26f, 236f), 413f, 263f, 26f, -1, 650)
+            label(canvas, fit(playing.artist, 25f, 236f), 413f, 294f, 25f, 0xA0FFFFFF.toInt())
         }
+    }
+
+    private fun player(canvas: Canvas) {
+        cover(canvas, RectF(188f, 250f, 548f, 610f), 34f)
+        label(canvas, fit(media?.title ?: "Not Playing", 34f, 500f), 368f, 692f, 34f, -1, 650, Paint.Align.CENTER)
+        label(canvas, fit(media?.artist.orEmpty(), 29f, 500f), 368f, 736f, 29f, 0xA0FFFFFF.toInt(),
+            align = Paint.Align.CENTER)
     }
 
     private fun draw(canvas: Canvas, item: Item) {
@@ -564,54 +687,93 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         val s = 1f + press * if (small) -0.1f else 0.07f
         canvas.scale(s, s, rect.centerX(), rect.centerY())
         val radius = min(rect.width(), rect.height()) / 2
-        val dark = 0xFF4A4A4F.toInt()
-        when (item.id) {
-            "prev", "next", "play" -> {
+        val on = item.id in state
+        when {
+            item.title.isNotEmpty() -> {
+                glass(canvas, rect, radius, 0x34)
+                val cx = rect.left + 62f
+                paint.color = if (on) fillColor(item.id) else 0x30FFFFFF
+                canvas.drawCircle(cx, rect.centerY(), 40f, paint)
+                Icons.draw(canvas, iconFor(item, on), cx, rect.centerY(), item.iconSize,
+                    if (on) tint(item.id, false) else -1)
+                label(canvas, fit(item.title, 24f, 160f), rect.left + 114f, rect.centerY() + 8f, 24f, -1, 600)
+            }
+            item.id == "prev" || item.id == "next" || item.id == "play" -> {
                 val icon = if (item.id == "play" && media?.playing == true) "pause" else item.icon
                 Icons.draw(canvas, icon, rect.centerX(), rect.centerY(), item.iconSize, -1)
             }
-            "focus" -> {
-                glass(canvas, rect, radius, 0x30)
-                paint.color = if (item.on) -1 else 0x30FFFFFF
-                canvas.drawCircle(134f, 689f, 37f, paint)
-                Icons.draw(canvas, "moon", 134f, 689f, 46f, if (item.on) 0xFF5E5CE6.toInt() else -1)
-                label(canvas, "Не тревожить", 182f, 697f, 22f, -1, 600)
+            item.id == "focus" -> {
+                glass(canvas, rect, radius, 0x34)
+                paint.color = if (on) -1 else 0x30FFFFFF
+                canvas.drawCircle(134f, 632f, 37f, paint)
+                Icons.draw(canvas, "moon", 134f, 632f, 46f, if (on) 0xFF5E5CE6.toInt() else -1)
+                label(canvas, "Focus", 188f, 641f, 26f, -1, 600)
+                Icons.draw(canvas, "updown", 279f, 632f, 30f, 0xA0FFFFFF.toInt())
             }
-            "brightness", "volume" -> {
-                val value = if (item.id == "volume") volume else brightness
-                glass(canvas, rect, radius, 0x30)
-                val inner = canvas.save()
-                clip.reset()
-                clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
-                canvas.clipPath(clip)
-                paint.color = 0xE6FFFFFF.toInt()
-                val edge = rect.bottom - rect.height() * value
-                canvas.drawRect(rect.left, edge, rect.right, rect.bottom, paint)
-                canvas.restoreToCount(inner)
-                val icon = if (item.id == "volume" && value == 0f) "muted" else item.icon
-                Icons.draw(canvas, icon, rect.centerX(), rect.bottom - 62f, item.iconSize,
-                    if (edge < rect.bottom - 62f) dark else -1)
-            }
+            slider(item) -> level(canvas, item, radius)
             else -> {
-                if (item.on) {
-                    paint.color = -1
+                if (on) {
+                    paint.shader = null
+                    paint.style = Paint.Style.FILL
+                    paint.color = fillColor(item.id)
                     canvas.drawCircle(rect.centerX(), rect.centerY(), radius, paint)
                 } else {
-                    glass(canvas, rect, radius, 0x34)
+                    glass(canvas, rect, radius, 0x3A)
                 }
-                val tint = when {
-                    !item.on -> -1
-                    item.id == "record" -> 0xFFFF3B30.toInt()
-                    item.id == "plane" -> 0xFFFF9500.toInt()
-                    item.id == "cell" -> 0xFF34C759.toInt()
-                    item.id == "wifi" || item.id == "bluetooth" -> 0xFF0A84FF.toInt()
-                    item.id == "battery" -> 0xFFE6A800.toInt()
-                    item.id == "rotation" -> 0xFFFF3B30.toInt()
-                    else -> dark
-                }
-                Icons.draw(canvas, item.icon, rect.centerX(), rect.centerY(), item.iconSize, tint)
+                Icons.draw(canvas, iconFor(item, on), rect.centerX(), rect.centerY(), item.iconSize,
+                    if (on) tint(item.id, small) else -1)
             }
         }
         canvas.restoreToCount(save)
+    }
+
+    private fun iconFor(item: Item, on: Boolean) = when {
+        item.id == "wifi" && !on -> "wifiOff"
+        item.id == "hotspot" && !on -> "linkOff"
+        item.id == "hotspot" -> "link"
+        item.id == "vpn" -> "globe"
+        else -> item.icon
+    }
+
+    /** Цвет включённого кружка: авиарежим оранжевый, Wi-Fi синий, данные зелёные, остальное белое. */
+    private fun fillColor(id: String) = when (id) {
+        "plane" -> 0xFFFFAA38.toInt()
+        "wifi" -> 0xFF0A84FF.toInt()
+        "cell" -> 0xFF34C759.toInt()
+        else -> 0xFAFFFFFF.toInt()
+    }
+
+    private fun tint(id: String, small: Boolean) = when (id) {
+        "plane", "wifi", "cell" -> -1
+        "rotation" -> 0xFFFF8A8F.toInt()
+        "record" -> 0xFFFF3B30.toInt()
+        "battery" -> 0xFFE6A800.toInt()
+        "bluetooth" -> if (small) 0xFF333338.toInt() else 0xFF0A84FF.toInt()
+        else -> 0xFF111114.toInt()
+    }
+
+    private fun level(canvas: Canvas, item: Item, radius: Float) {
+        val rect = item.box
+        val volumeSlider = item.id == "volume"
+        val value = if (volumeSlider) volume else brightness
+        glass(canvas, rect, radius, 0x34)
+        val inner = canvas.save()
+        clip.reset()
+        clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        canvas.clipPath(clip)
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFAFFFFFF.toInt()
+        val edge = rect.bottom - rect.height() * value
+        canvas.drawRect(rect.left, edge, rect.right, rect.bottom, paint)
+        canvas.restoreToCount(inner)
+        val y = rect.bottom - 63f
+        val icon = if (volumeSlider && value == 0f) "muted" else item.icon
+        val color = when {
+            edge >= y -> -1
+            volumeSlider -> 0xFF00C3E6.toInt()
+            else -> 0xFFFFD60A.toInt()
+        }
+        Icons.draw(canvas, icon, rect.centerX(), y, item.iconSize, color)
     }
 }
