@@ -1,0 +1,104 @@
++ PKG=com.rockomnadzor.ioslauncher
++ mkdir -p shots
++ adb logcat -G 16M
++ adb install app/build/outputs/apk/debug/app-debug.apk
+Performing Streamed Install
+Success
++ adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
++ adb shell cmd package set-home-activity com.rockomnadzor.ioslauncher/.MainActivity
+Success
++ sleep 8
++ adb shell input keyevent 3
++ sleep 8
++ shot 01-home
++ sleep 2
++ adb exec-out screencap -p
++ swipe 900 1300 150 1300 300
++ adb shell input swipe 900 1300 150 1300 300
++ sleep 1
++ sleep 3
++ shot 02-next
++ sleep 2
++ adb exec-out screencap -p
++ adb logcat -d -s ioshome
++ tail -20
+--------- beginning of main
+12-26 13:53:09.153  3076  3076 I ioshome : up mode=PAGE page=0 of 1 dx=-750.0 dy=0.0
++ adb shell input keyevent 3
++ sleep 2
++ swipe 540 800 540 1600
++ adb shell input swipe 540 800 540 1600 200
++ sleep 1
++ adb shell input text set
++ shot 04-search
++ sleep 2
++ adb exec-out screencap -p
++ adb shell input keyevent 4
++ adb shell input keyevent 4
++ sleep 1
++ adb shell input keyevent 3
++ sleep 2
++ swipe 540 1880 540 1880 900
++ adb shell input swipe 540 1880 540 1880 900
++ sleep 1
++ shot 05-edit
++ sleep 2
++ adb exec-out screencap -p
++ adb shell input keyevent 3
++ sleep 2
++ drag 164 915 413 915
++ adb shell input motionevent DOWN 164 915
++ sleep 1
++ for k in 1 2 3 4 5
++ adb shell input motionevent MOVE 213 915
++ for k in 1 2 3 4 5
++ adb shell input motionevent MOVE 263 915
++ for k in 1 2 3 4 5
++ adb shell input motionevent MOVE 313 915
++ for k in 1 2 3 4 5
++ adb shell input motionevent MOVE 363 915
++ for k in 1 2 3 4 5
++ adb shell input motionevent MOVE 413 915
++ sleep 1.2
++ adb shell input motionevent MOVE 415 915
++ sleep 0.5
++ adb shell input motionevent UP 413 915
++ sleep 1
++ shot 06-folder-made
++ sleep 2
++ adb exec-out screencap -p
++ adb shell input keyevent 3
++ sleep 1
++ adb shell input tap 164 915
++ shot 07-folder-open
++ sleep 2
++ adb exec-out screencap -p
++ adb shell am start -n com.rockomnadzor.ioslauncher/.SettingsActivity
+Starting: Intent { cmp=com.rockomnadzor.ioslauncher/.SettingsActivity }
++ sleep 3
++ shot 08-settings
++ sleep 2
++ adb exec-out screencap -p
++ adb logcat -d
++ grep -iE 'RuntimeShader|sksl|Shader'
++ head -10
+12-26 13:52:29.241   427   455 D RenderEngine: Shader cache generated 122 shaders in 10465.925781 ms
+12-26 13:52:36.439  1200  1200 V AconfigFlags: Read Aconfig default flag value com.android.graphics.hwui.flags.clip_shader = true
+12-26 13:52:36.462  1200  1200 V AconfigFlags: Read Aconfig default flag value com.android.systemui.shaderlib_loading_effect_refactor = false
+12-26 13:52:36.509  1200  1200 V AconfigFlags: Read Aconfig default flag value com.android.graphics.hwui.flags.clip_shader = true
+12-26 13:52:42.755  1434  1889 V AconfigFlags: Read Aconfig default flag value com.android.graphics.hwui.flags.clip_shader = true
+12-26 13:52:47.324  1434  1866 I NnApiDriverManager: Registering application with GPU 'Android Emulator OpenGL ES Translator (Google SwiftShader)' by 'Google (Google Inc.)' [CONTEXT service_id=301 ]
+12-26 13:53:13.426  1434  2899 I NnApiDriverManager: Registering application with GPU 'Android Emulator OpenGL ES Translator (Google SwiftShader)' by 'Google (Google Inc.)' [CONTEXT service_id=301 ]
+12-26 13:53:15.208  1434  3216 I NnApiDriverManager: Registering application with GPU 'Android Emulator OpenGL ES Translator (Google SwiftShader)' by 'Google (Google Inc.)' [CONTEXT service_id=301 ]
++ adb logcat -d -s ioshome
++ tail -30
+--------- beginning of main
+12-26 13:53:09.153  3076  3076 I ioshome : up mode=PAGE page=0 of 1 dx=-750.0 dy=0.0
+12-26 13:53:18.821  3076  3076 I ioshome : up mode=DONE page=0 of 1 dx=0.0 dy=800.0
+12-26 13:53:28.729  3076  3076 I ioshome : up mode=DONE page=0 of 1 dx=0.0 dy=0.0
+12-26 13:53:39.922  3076  3076 I ioshome : up mode=DRAG page=0 of 1 dx=249.0 dy=0.0
+12-26 13:53:47.808  3076  3076 I ioshome : up mode=TAP page=0 of 1 dx=0.0 dy=0.0
++ adb logcat -d
++ head -60
++ grep -A30 'FATAL EXCEPTION'
++ true
