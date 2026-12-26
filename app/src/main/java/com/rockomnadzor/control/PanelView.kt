@@ -151,7 +151,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 item.page == 0 && b.top > 700f -> {
                     val column = ((b.centerX() - 135f) / 155f + 0.5f).toInt()
                     val row = if (b.centerY() < 860f) 0 else 1
-                    place(b, left + step * (column + 0.5f), 299f + row * 200f, r)
+                    place(b, left + step * (column + 0.5f), 104f + r + row * step, r)
                 }
                 item.page == 1 -> {
                     val middle = (610f + span - 140f) / 2
@@ -171,7 +171,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 }
             }
         }
-        pages.forEachIndexed { i, item -> place(item.box, span - 70f, 296f + i * 104f, 34f) }
+        // значки страниц по центру блока кнопок
+        pages.forEachIndexed { i, item -> place(item.box, span - 70f, 104f + r + step / 2 + (i - 1) * 104f, 34f) }
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
