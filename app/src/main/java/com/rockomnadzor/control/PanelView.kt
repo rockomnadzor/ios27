@@ -126,8 +126,52 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
 
     private fun cardsOf(page: Int) = when (page) {
         0 -> listOf(RectF(73f, 104f, 352f, 383f), RectF(384f, 104f, 663f, 383f))
-        1 -> listOf(RectF(73f, 104f, 663f, 944f))
+        1 -> listOf(if (wide) RectF(73f, 104f, span - 140f, 695f) else RectF(73f, 104f, 663f, 944f))
         else -> emptyList()
+    }
+
+    /** Горизонтальный экран: своя раскладка на всю ширину. [span] — ширина макета. */
+    private var wide = false
+    private var span = 736f
+    private val original by lazy { (items + pages).map { RectF(it.box) } }
+
+    private fun place(box: RectF, x: Float, y: Float, r: Float) = box.set(x - r, y - r, x + r, y + r)
+
+    private fun arrange() {
+        val all = items + pages
+        all.forEachIndexed { i, item -> item.box.set(original[i]) }
+        if (!wide) return
+        // кнопки из двух нижних рядов переезжают вправо и делят свободное место
+        val left = 694f
+        val step = (span - 140f - left) / 4
+        val r = minOf(76f, step * 0.4f)
+        for (item in items) {
+            val b = item.box
+            when {
+                item.page == 0 && b.top > 700f -> {
+                    val column = ((b.centerX() - 135f) / 155f + 0.5f).toInt()
+                    val row = if (b.centerY() < 860f) 0 else 1
+                    place(b, left + step * (column + 0.5f), 299f + row * 200f, r)
+                }
+                item.page == 1 -> {
+                    val middle = (610f + span - 140f) / 2
+                    when (item.id) {
+                        "output" -> place(b, span - 205f, 169f, 40f)
+                        "prev" -> place(b, middle - 160f, 530f, 60f)
+                        "play" -> place(b, middle, 530f, 62f)
+                        "next" -> place(b, middle + 160f, 530f, 60f)
+                    }
+                }
+                item.page == 2 -> {
+                    val index = items.filter { it.page == 2 }.indexOf(item)
+                    val w = (span - 140f - 73f - 3 * 16f) / 4
+                    val x = 73f + (index % 4) * (w + 16f)
+                    val y = 187f + (index / 4) * 150f
+                    b.set(x, y, x + w, y + 124f)
+                }
+            }
+        }
+        pages.forEachIndexed { i, item -> place(item.box, span - 70f, 296f + i * 104f, 34f) }
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -494,9 +538,19 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        scale = min(w / 736f, h / 1100f)
-        left0 = (w - 736f * scale) / 2
-        top0 = ((h - 1308f * scale) * 0.3f).coerceAtLeast(0f)
+        wide = w > h
+        if (wide) {
+            scale = min(w / 1500f, h / 760f)
+            span = w / scale
+            left0 = 0f
+            top0 = h / 2f - 372f * scale
+        } else {
+            scale = min(w / 736f, h / 1100f)
+            span = 736f
+            left0 = (w - 736f * scale) / 2
+            top0 = ((h - 1308f * scale) * 0.3f).coerceAtLeast(0f)
+        }
+        arrange()
         appear = 0f
         animateNow()
     }
@@ -545,12 +599,12 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         canvas.scale(scale, scale)
         // плитки «собираются» из чуть увеличенного состояния
         val zoom = 1f + (1f - appear) * 0.12f
-        canvas.scale(zoom, zoom, 368f, 520f)
+        canvas.scale(zoom, zoom, span / 2, if (wide) 400f else 520f)
 
         for (number in 0..pages.lastIndex) {
             val distance = number - position
             if (abs(distance) >= 0.98f) continue
-            val save = canvas.saveLayerAlpha(-80f, -300f, 820f, 1700f, (255 * (1 - abs(distance))).toInt())
+            val save = canvas.saveLayerAlpha(-80f, -300f, span + 84f, 1700f, (255 * (1 - abs(distance))).toInt())
             canvas.translate(0f, distance * 900f)
             cardsOf(number).forEach { glass(canvas, it, 60f, 0x3A) }
             if (number == 0) media(canvas)
@@ -592,6 +646,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             Icons.draw(canvas, "cell", 101f, -1f, 40f, -1)
             label(canvas, carrier, 130f, 10f, 27f, -1, 600)
         }
+        canvas.translate(span - 736f, 0f)
         label(canvas, "$battery%", 585f, 10f, 28f, -1, 600, Paint.Align.RIGHT)
         if ("rotation" in state) {
             val x = 585f - paint.measureText("$battery%") - 22f
@@ -672,9 +727,11 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     private fun player(canvas: Canvas) {
-        cover(canvas, RectF(188f, 250f, 548f, 610f), 34f)
-        label(canvas, fit(media?.title ?: "Not Playing", 34f, 500f), 368f, 692f, 34f, -1, 650, Paint.Align.CENTER)
-        label(canvas, fit(media?.artist.orEmpty(), 29f, 500f), 368f, 736f, 29f, 0xA0FFFFFF.toInt(),
+        cover(canvas, if (wide) RectF(140f, 170f, 600f, 630f) else RectF(188f, 250f, 548f, 610f), 34f)
+        val x = if (wide) (610f + span - 140f) / 2 else 368f
+        val y = if (wide) 310f else 692f
+        label(canvas, fit(media?.title ?: "Not Playing", 34f, 500f), x, y, 34f, -1, 650, Paint.Align.CENTER)
+        label(canvas, fit(media?.artist.orEmpty(), 29f, 500f), x, y + 44f, 29f, 0xA0FFFFFF.toInt(),
             align = Paint.Align.CENTER)
     }
 
@@ -696,7 +753,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 canvas.drawCircle(cx, rect.centerY(), 40f, paint)
                 Icons.draw(canvas, iconFor(item, on), cx, rect.centerY(), item.iconSize,
                     if (on) tint(item.id, false) else -1)
-                label(canvas, fit(item.title, 24f, 160f), rect.left + 114f, rect.centerY() + 8f, 24f, -1, 600)
+                label(canvas, fit(item.title, 24f, rect.width() - 127f), rect.left + 114f, rect.centerY() + 8f, 24f, -1, 600)
             }
             item.id == "prev" || item.id == "next" || item.id == "play" -> {
                 val icon = if (item.id == "play" && media?.playing == true) "pause" else item.icon

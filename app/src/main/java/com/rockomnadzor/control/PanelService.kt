@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.ServiceInfo
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -74,7 +75,9 @@ class PanelService : Service() {
             PixelFormat.TRANSLUCENT,
         )
         params.gravity = Gravity.TOP or if (left) Gravity.START else Gravity.END
-        params.y = prefs.getInt("y", (90 * d).toInt())
+        // в горизонтальном режиме экран ниже, ручка не должна уехать за край
+        val lowest = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0)
+        params.y = prefs.getInt("y", (90 * d).toInt()).coerceIn(0, lowest)
         val view = Handle(this, left, { open() }) { view, dy, done ->
             // долгое нажатие и перетаскивание меняют высоту ручки
             params.y = (params.y + dy).coerceIn(0, resources.displayMetrics.heightPixels - params.height)
@@ -85,6 +88,11 @@ class PanelService : Service() {
         handle = view
         // служба могла перезапустить ручку, пока панель открыта
         if (panel != null) view.visibility = View.GONE
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Settings.canDrawOverlays(this)) showHandle()
     }
 
     private fun open() {
