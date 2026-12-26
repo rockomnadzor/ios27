@@ -53,7 +53,7 @@ jobs:
         if: always()
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk out/ios27-launcher.apk || true
-          cp shots/*.png out/ || true
+          cp shots/* out/ || true
           cd out
           git init -q -b build
           git config user.name github-actions

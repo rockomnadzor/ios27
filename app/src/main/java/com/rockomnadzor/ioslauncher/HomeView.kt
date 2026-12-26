@@ -670,6 +670,12 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPress)
+                // на загруженном телефоне свайп может прийти без промежуточных движений
+                if (mode == Mode.TAP && !longPressed && hypot(x - downX, y - downY) > slop * 2) {
+                    mode = Mode.DONE
+                    if (folder == null && abs(x - downX) > abs(y - downY)) setPage(page + if (x < downX) 1 else -1)
+                }
+                android.util.Log.i("ioshome", "up mode=$mode page=$page of $libraryPage dx=${x - downX} dy=${y - downY}")
                 when (mode) {
                     Mode.TAP -> if (!longPressed) tap(downHit)
                     Mode.PAGE -> {

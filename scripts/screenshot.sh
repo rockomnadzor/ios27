@@ -1,6 +1,8 @@
 #!/bin/bash
 # Ставит лаунчер на эмулятор главным экраном и снимает скриншоты.
 set -x
+mkdir -p shots
+exec > >(tee shots/test.log) 2>&1
 PKG=com.rockomnadzor.ioslauncher
 mkdir -p shots
 adb logcat -G 16M
@@ -14,11 +16,10 @@ shot() { sleep 2; adb exec-out screencap -p > shots/$1.png; }
 swipe() { adb shell input swipe $1 $2 $3 $4 ${5:-200}; sleep 1; }
 # позиции значков первой страницы и дока берём из сохранённой раскладки экрана 1080x2400
 shot 01-home
-swipe 900 1300 150 1300
+swipe 900 1300 150 1300 300
+sleep 3
 shot 02-next
-swipe 900 1300 150 1300
-swipe 900 1300 150 1300
-shot 03-library
+adb logcat -d -s ioshome | tail -20
 adb shell input keyevent 3; sleep 2
 swipe 540 800 540 1600
 adb shell input text "set"
@@ -45,5 +46,6 @@ shot 07-folder-open
 adb shell am start -n $PKG/.SettingsActivity; sleep 3
 shot 08-settings
 adb logcat -d | grep -iE "RuntimeShader|sksl|Shader" | head -10
+adb logcat -d -s ioshome | tail -30
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60
 true
