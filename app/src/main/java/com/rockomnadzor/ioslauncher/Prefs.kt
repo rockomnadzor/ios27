@@ -27,6 +27,9 @@ class Prefs(private val context: Context) {
     var glass: Boolean
         get() = p.getBoolean("glass", true)
         set(v) = p.edit().putBoolean("glass", v).apply()
+    var iosStatus: Boolean
+        get() = p.getBoolean("iosstatus", true)
+        set(v) = p.edit().putBoolean("iosstatus", v).apply()
     var ownIcons: Boolean
         get() = p.getBoolean("ownicons", true)
         set(v) = p.edit().putBoolean("ownicons", v).apply()
@@ -39,11 +42,12 @@ class Prefs(private val context: Context) {
     companion object {
         private fun w(name: String, vararg c: Long) = Wallpaper(name, IntArray(c.size) { c[it].toInt() })
         val WALLPAPERS = listOf(
-            w("Аврора", 0xFF0A1AFF, 0xFFB01CFF, 0xFFFF4D6D),
-            w("Океан", 0xFF0022CC, 0xFF0095FF, 0xFF00F5C8),
-            w("Закат", 0xFF5B00E0, 0xFFFF1F71, 0xFFFFB000),
-            w("Ночь", 0xFF02030F, 0xFF14207A, 0xFF7A2BFF),
-            w("Сакура", 0xFFFF9AD5, 0xFFFF3D9A, 0xFF8A4DFF),
+            // фон сверху, фон снизу, светлый и яркий цвета волн
+            w("Волны", 0xFF04102E, 0xFF0B2E7A, 0xFF5CC8FF, 0xFF2557E6),
+            w("Лагуна", 0xFF032A30, 0xFF06606B, 0xFF7BF0D6, 0xFF1192B8),
+            w("Закат", 0xFF2A0B3F, 0xFF8A2457, 0xFFFFB27A, 0xFFE2466B),
+            w("Ночь", 0xFF020205, 0xFF10122B, 0xFF6F6BD8, 0xFF24215C),
+            w("Жемчуг", 0xFF9DB4D6, 0xFF6F8CB8, 0xFFF4F8FF, 0xFFB7C9EA),
         )
     }
 }

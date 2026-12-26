@@ -48,6 +48,8 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
     var layout = Layout()
     var battery = 100
     var charging = false
+    var wifi = false
+    var signal = 4
 
     private var page = 0
     private var offset = 0f
@@ -108,7 +110,9 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
         setOnApplyWindowInsetsListener { _, insets ->
             @Suppress("DEPRECATION")
             if (Build.VERSION.SDK_INT >= 30) {
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                // строку состояния прячем, но место под нашу оставляем
+                val bars = insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 topInset = bars.top
                 bottomInset = bars.bottom
             } else {
@@ -202,6 +206,7 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
         val dockShift = minOf(0f, libraryX - width)
         drawDock(canvas, dockShift)
         drawDots(canvas, dockShift)
+        if (prefs.iosStatus && Build.VERSION.SDK_INT >= 30) drawStatus(canvas)
         if (editing) drawEditButtons(canvas)
         if (folder != null) animating = drawFolder(canvas) || animating
         drag?.let {
@@ -224,15 +229,56 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
 
     private fun panel(canvas: Canvas, box: RectF, radius: Float, color: Int) {
         if (prefs.glass) {
-            // светлую подкраску делаем прозрачнее, чтобы было видно стекло
+            // светлую подкраску почти убираем, чтобы стекло оставалось прозрачным
             val light = color and 0x00FFFFFF == 0x00FFFFFF
-            val tint = if (light) ((color ushr 24) / 3 shl 24) or 0x00FFFFFF else color
+            val tint = if (light) ((color ushr 24) / 6 shl 24) or 0x00FFFFFF else color
             glass.draw(canvas, box, radius, tint)
             return
         }
         paint.style = Paint.Style.FILL
         paint.color = color
         canvas.drawRoundRect(box, radius, radius, paint)
+    }
+
+    /** Строка состояния как на айфоне: время слева, сеть и батарея справа. */
+    private fun drawStatus(canvas: Canvas) {
+        val y = maxOf(topInset / 2f, dp(16f))
+        val time = SimpleDateFormat("H:mm", Locale("ru")).format(Date())
+        text(canvas, time, dp(48f), y + dp(6f), 17f, shadow = true)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(1.1f)
+        paint.color = 0x99FFFFFF.toInt()
+        val right = width - dp(24f)
+        val body = RectF(right - dp(27f), y - dp(6.5f), right - dp(3f), y + dp(6.5f))
+        canvas.drawRoundRect(body, dp(4f), dp(4f), paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRoundRect(right - dp(2f), y - dp(2.5f), right, y + dp(2.5f), dp(1f), dp(1f), paint)
+        paint.color = if (charging) 0xFF34C759.toInt() else if (battery <= 20) 0xFFFF453A.toInt() else -1
+        val full = body.width() - dp(4f)
+        canvas.drawRoundRect(body.left + dp(2f), body.top + dp(2f), body.left + dp(2f) + full * battery / 100f,
+            body.bottom - dp(2f), dp(2.5f), dp(2.5f), paint)
+
+        var x = body.left - dp(9f)
+        paint.color = -1
+        if (wifi) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2.4f)
+            paint.strokeCap = Paint.Cap.BUTT
+            val cx = x - dp(9f)
+            val base = y + dp(6f)
+            for (r in floatArrayOf(dp(11f), dp(6.8f))) {
+                canvas.drawArc(cx - r, base - r, cx + r, base + r, 228f, 84f, false, paint)
+            }
+            paint.style = Paint.Style.FILL
+            canvas.drawArc(cx - dp(3.4f), base - dp(3.4f), cx + dp(3.4f), base + dp(3.4f), 225f, 90f, true, paint)
+            x -= dp(23f)
+        }
+        paint.style = Paint.Style.FILL
+        for (i in 0 until 4) {
+            val left = x - dp(18f) + i * dp(5f)
+            paint.color = if (i < signal) -1 else 0x55FFFFFF
+            canvas.drawRoundRect(left, y + dp(3f) - i * dp(2.8f), left + dp(3.3f), y + dp(6f), dp(1f), dp(1f), paint)
+        }
     }
 
     private fun text(
@@ -321,34 +367,34 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
         val gap = dp(18f)
         val w = (width - 2 * side - gap) / 2
         val h = minOf(w, 2 * cellH - dp(34f))
-        val background = if (prefs.darkWidgets) 0xCC1C1C1E.toInt() else 0x3DFFFFFF
+        val background = if (prefs.darkWidgets) 0x991C1C1E.toInt() else 0x22FFFFFF
         val now = Calendar.getInstance()
-        val ru = Locale("ru")
 
         val clock = RectF(x + side, gridTop, x + side + w, gridTop + h)
-        panel(canvas, clock, dp(22f), background)
-        text(canvas, SimpleDateFormat("EEEE", ru).format(now.time).uppercase(), clock.left + dp(14f),
-            clock.top + dp(26f), 12f, 0xFFFF9F8F.toInt(), w - dp(20f), Paint.Align.LEFT)
-        text(canvas, SimpleDateFormat("d MMMM", ru).format(now.time), clock.left + dp(14f),
-            clock.top + dp(45f), 14f, maxWidth = w - dp(20f), align = Paint.Align.LEFT)
-        text(canvas, SimpleDateFormat("HH:mm", ru).format(Date()), clock.left + dp(14f),
-            clock.bottom - dp(18f), 42f, align = Paint.Align.LEFT)
+        panel(canvas, clock, dp(24f), background)
+        dial(canvas, clock.centerX(), clock.centerY(), minOf(w, h) * 0.42f, now)
 
         val power = RectF(clock.right + gap, gridTop, clock.right + gap + w, gridTop + h)
-        panel(canvas, power, dp(22f), background)
-        val cx = power.centerX()
-        val cy = power.top + h * 0.44f
-        val r = minOf(w, h) * 0.27f
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(7f)
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.color = 0x40FFFFFF
-        canvas.drawCircle(cx, cy, r, paint)
-        paint.color = if (battery <= 20 && !charging) 0xFFFF453A.toInt() else 0xFF30D158.toInt()
-        canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, battery * 3.6f, false, paint)
+        panel(canvas, power, dp(24f), background)
+        val r = minOf(w, h) * 0.17f
+        for (i in 0 until 4) {
+            val cx = power.left + w * if (i % 2 == 0) 0.29f else 0.71f
+            val cy = power.top + h * if (i / 2 == 0) 0.29f else 0.71f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(5.5f)
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = 0x38FFFFFF
+            canvas.drawCircle(cx, cy, r, paint)
+            if (i > 0) continue
+            paint.color = if (battery <= 20 && !charging) 0xFFFF453A.toInt() else 0xFF30D158.toInt()
+            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, battery * 3.6f, false, paint)
+            // телефон в середине кольца
+            paint.strokeWidth = dp(1.8f)
+            paint.color = -1
+            canvas.drawRoundRect(cx - r * 0.3f, cy - r * 0.52f, cx + r * 0.3f, cy + r * 0.52f, dp(3f), dp(3f), paint)
+            canvas.drawLine(cx - r * 0.1f, cy - r * 0.34f, cx + r * 0.1f, cy - r * 0.34f, paint)
+        }
         paint.style = Paint.Style.FILL
-        text(canvas, "$battery%", cx, cy + dp(6f), 18f)
-        text(canvas, if (charging) "Заряжается" else "Батарея", cx, power.bottom - dp(16f), 13f)
 
         if (abs(x) < 1f) {
             hits.add(Hit(clock, null, null) { host.openClock() })
@@ -356,15 +402,40 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
         }
         if (prefs.labels) {
             text(canvas, "Часы", clock.centerX(), clock.bottom + dp(17f), 12f, shadow = true)
-            text(canvas, "Заряд", power.centerX(), power.bottom + dp(17f), 12f, shadow = true)
+            text(canvas, "$battery% · Батарея", power.centerX(), power.bottom + dp(17f), 12f, shadow = true)
         }
+    }
+
+    private fun dial(canvas: Canvas, cx: Float, cy: Float, r: Float, now: Calendar) {
+        paint.style = Paint.Style.FILL
+        paint.color = 0xF7FFFFFF.toInt()
+        canvas.drawCircle(cx, cy, r, paint)
+        for (i in 1..12) {
+            val a = Math.PI * i / 6
+            text(canvas, "$i", cx + (sin(a) * r * 0.77f).toFloat(), cy - (cos(a) * r * 0.77f).toFloat() + r * 0.055f,
+                r * 0.155f / d, 0xFF111114.toInt())
+        }
+        fun hand(turn: Float, length: Float, width: Float, color: Int) {
+            val a = turn * 2 * Math.PI
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = width
+            paint.color = color
+            canvas.drawLine(cx, cy, cx + (sin(a) * length).toFloat(), cy - (cos(a) * length).toFloat(), paint)
+        }
+        val minutes = now.get(Calendar.MINUTE)
+        hand((now.get(Calendar.HOUR) + minutes / 60f) / 12f, r * 0.44f, dp(3.6f), 0xFF111114.toInt())
+        hand(minutes / 60f, r * 0.66f, dp(2.6f), 0xFF111114.toInt())
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFFFF9F0A.toInt()
+        canvas.drawCircle(cx, cy, dp(3.2f), paint)
     }
 
     private fun dockBox() = RectF(dp(12f), dockTop, width - dp(12f), dockTop + dockHeight)
 
     private fun drawDock(canvas: Canvas, shift: Float) {
         val box = dockBox().apply { offset(shift, 0f) }
-        panel(canvas, box, dp(32f), 0x3DFFFFFF)
+        panel(canvas, box, dp(36f), 0x30FFFFFF)
         val step = box.width() / maxOf(1, layout.dock.size)
         layout.dock.forEachIndexed { i, item ->
             if (item !== drag) drawItem(canvas, item, box.left + step * (i + 0.5f), box.centerY(), false, shift == 0f)
@@ -374,9 +445,16 @@ class HomeView(context: Context, private val prefs: Prefs, private val host: Hos
     private fun drawDots(canvas: Canvas, shift: Float) {
         val count = layout.pages.size
         if (count == 1 && !editing) {
-            val pill = RectF(width / 2 - dp(38f) + shift, dotsY - dp(13f), width / 2 + dp(38f) + shift, dotsY + dp(13f))
-            panel(canvas, pill, dp(13f), 0x33FFFFFF)
-            text(canvas, "Поиск", pill.centerX(), dotsY + dp(4.5f), 12f)
+            val pill = RectF(width / 2 - dp(42f) + shift, dotsY - dp(14f), width / 2 + dp(42f) + shift, dotsY + dp(14f))
+            panel(canvas, pill, dp(14f), 0x33FFFFFF)
+            text(canvas, "Поиск", pill.centerX() + dp(8f), dotsY + dp(4.5f), 13f)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1.6f)
+            paint.color = -1
+            val lens = pill.centerX() - dp(20f)
+            canvas.drawCircle(lens, dotsY - dp(1f), dp(4f), paint)
+            canvas.drawLine(lens + dp(3f), dotsY + dp(2f), lens + dp(6f), dotsY + dp(5f), paint)
+            paint.style = Paint.Style.FILL
             if (shift == 0f) hits.add(Hit(pill, null, null) { host.search() })
             return
         }

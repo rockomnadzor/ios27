@@ -2,7 +2,6 @@ package com.rockomnadzor.ioslauncher
 
 import android.app.Activity
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
@@ -11,7 +10,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 
 class SettingsActivity : Activity() {
@@ -43,6 +41,7 @@ class SettingsActivity : Activity() {
             action(if (prefs.wallpaper == i) "✓  $name" else "     $name") { prefs.wallpaper = i; build() }
         }.toTypedArray())
         root.section("Значки и виджеты",
+            toggle("Строка состояния как в iOS", prefs.iosStatus) { prefs.iosStatus = it },
             toggle("Эффект «жидкое стекло»", prefs.glass) { prefs.glass = it },
             toggle("Свои значки стандартных приложений", prefs.ownIcons) { prefs.ownIcons = it },
             toggle("5 значков в ряд", prefs.columns == 5) { prefs.columns = if (it) 5 else 4 },
@@ -100,17 +99,13 @@ class SettingsActivity : Activity() {
         setOnClickListener { run() }
     }
 
-    @Suppress("UseSwitchCompatOrMaterialCode")
-    private fun toggle(title: String, value: Boolean, set: (Boolean) -> Unit) = Switch(this).apply {
-        text = title
-        typeface = font
-        textSize = 17f
-        setTextColor(-16777216)
-        isChecked = value
-        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        trackTintList = ColorStateList(states, intArrayOf(0xFF34C759.toInt(), 0xFF8E8E93.toInt()))
-        thumbTintList = ColorStateList.valueOf(-1)
-        setPadding(dp(16), dp(12), dp(12), dp(12))
-        setOnCheckedChangeListener { _, on -> set(on) }
+    private fun toggle(title: String, value: Boolean, set: (Boolean) -> Unit) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(2), 0, dp(2))
+        val control = GlassSwitch(context, value, false, set).apply { contentDescription = title }
+        addView(label(title, 17f, -16777216), LinearLayout.LayoutParams(0, -2, 1f))
+        addView(control)
+        setOnClickListener { control.toggle() }
     }
+
 }

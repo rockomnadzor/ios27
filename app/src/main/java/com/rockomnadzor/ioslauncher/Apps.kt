@@ -8,8 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
@@ -103,8 +101,6 @@ object Apps {
         paint.shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         val out = Canvas(result)
         val shape = squirclePath(size.toFloat())
-        // сочнее: поднимаем насыщенность и у чужих значков
-        if (glass) paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.25f) })
         out.drawPath(shape, paint)
         if (glass) IconArt.gloss(out, shape, size.toFloat())
         square.recycle()

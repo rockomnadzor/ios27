@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.telephony.TelephonyManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Bundle
@@ -45,7 +48,7 @@ class MainActivity : Activity(), HomeView.Host {
                 home.battery = level * 100 / maxOf(1, scale)
                 home.charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
             }
-            home.invalidate()
+            network()
         }
     }
 
@@ -77,6 +80,39 @@ class MainActivity : Activity(), HomeView.Host {
     override fun onResume() {
         super.onResume()
         reload()
+        statusBar()
+        network()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) statusBar()
+    }
+
+    /** Прячем строку Android и рисуем свою; системная выезжает свайпом сверху. */
+    private fun statusBar() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val controller = window.insetsController ?: return
+        if (prefs.iosStatus) {
+            controller.systemBarsBehavior =
+                android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsets.Type.statusBars())
+        } else {
+            controller.show(WindowInsets.Type.statusBars())
+        }
+        home.invalidate()
+    }
+
+    private fun network() {
+        runCatching {
+            val net = getSystemService(ConnectivityManager::class.java)
+            val caps = net.getNetworkCapabilities(net.activeNetwork)
+            home.wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 28) runCatching {
+            getSystemService(TelephonyManager::class.java).signalStrength?.let { home.signal = it.level.coerceIn(1, 4) }
+        }
+        home.invalidate()
     }
 
     /** Список приложений мог измениться, пока нас не было на экране. */

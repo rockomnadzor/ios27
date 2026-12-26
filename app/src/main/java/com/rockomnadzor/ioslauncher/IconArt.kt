@@ -190,18 +190,16 @@ object IconArt {
         }
     }
 
-    /** Стеклянная отделка любого значка: блик сверху и светящаяся кромка. */
+    /** Тонкая стеклянная кромка: свет сверху-слева и снизу-справа. */
     fun gloss(canvas: Canvas, shape: Path, size: Float) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas.save()
         canvas.clipPath(shape)
-        p.shader = LinearGradient(0f, 0f, 0f, size * 0.55f, 0x73FFFFFF, 0x0DFFFFFF, Shader.TileMode.CLAMP)
-        canvas.drawOval(RectF(-size * 0.25f, -size * 0.45f, size * 1.25f, size * 0.48f), p)
         p.style = Paint.Style.STROKE
-        p.strokeWidth = size * 0.055f
+        p.strokeWidth = size * 0.028f
         p.shader = LinearGradient(0f, 0f, size, size,
-            intArrayOf(0xF2FFFFFF.toInt(), 0x14FFFFFF, 0x14FFFFFF, 0xA6FFFFFF.toInt()),
-            floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(0xD9FFFFFF.toInt(), 0x12FFFFFF, 0x12FFFFFF, 0x8CFFFFFF.toInt()),
+            floatArrayOf(0f, 0.36f, 0.64f, 1f), Shader.TileMode.CLAMP)
         canvas.drawPath(shape, p)
         canvas.restore()
     }
