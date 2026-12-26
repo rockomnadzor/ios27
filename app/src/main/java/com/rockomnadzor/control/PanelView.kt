@@ -575,7 +575,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 paint.color = if (item.on) -1 else 0x30FFFFFF
                 canvas.drawCircle(134f, 689f, 37f, paint)
                 Icons.draw(canvas, "moon", 134f, 689f, 46f, if (item.on) 0xFF5E5CE6.toInt() else -1)
-                label(canvas, "Не тревожить", 184f, 698f, 24f, -1, 600)
+                label(canvas, "Не тревожить", 182f, 697f, 22f, -1, 600)
             }
             "brightness", "volume" -> {
                 val value = if (item.id == "volume") volume else brightness

@@ -75,6 +75,8 @@ class PanelService : Service() {
         params.y = (90 * d).toInt()
         windows.addView(view, params)
         handle = view
+        // служба могла перезапустить ручку, пока панель открыта
+        if (panel != null) view.visibility = View.GONE
     }
 
     private fun open() {
