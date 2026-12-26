@@ -1,4 +1,4 @@
-package com.rockomnadzor.control
+package com.rockomnadzor.island
 
 import android.annotation.SuppressLint
 import android.content.Context

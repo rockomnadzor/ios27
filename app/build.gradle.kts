@@ -4,14 +4,14 @@ plugins {
 }
 
 android {
-    namespace = "com.rockomnadzor.control"
+    namespace = "com.rockomnadzor.island"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.rockomnadzor.control"
+        applicationId = "com.rockomnadzor.island"
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "1.4"
+        versionName = "1.0"
     }
     signingConfigs {
         getByName("debug") {
@@ -21,7 +21,6 @@ android {
             keyPassword = "android"
         }
     }
-    buildFeatures { aidl = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -29,7 +28,3 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
-dependencies {
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
-}

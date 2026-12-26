@@ -1,8 +1,8 @@
-name: Build control center
+name: Build island
 
 on:
   push:
-    branches: [control-center]
+    branches: [island]
 
 permissions:
   contents: write
@@ -24,37 +24,14 @@ jobs:
           set -o pipefail
           mkdir -p out
           gradle assembleDebug --stacktrace 2>&1 | tee out/build.log
-      - name: Download Shizuku for the emulator test
-        if: false
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download --repo RikkaApps/Shizuku --pattern '*.apk' --output shizuku.apk
-      - name: Enable KVM
-        if: false
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Test on emulator
-        if: false
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          script: bash scripts/screenshot.sh
       - name: Publish result branch
         if: always()
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk out/control-center.apk || true
-          cp shots/* out/ || true
+          cp app/build/outputs/apk/debug/app-debug.apk out/island.apk || true
           cd out
-          git init -q -b build-control
+          git init -q -b build-island
           git config user.name github-actions
           git config user.email actions@github.com
           git add -A
           git commit -qm "Build ${GITHUB_RUN_NUMBER}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" build-control
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" build-island
