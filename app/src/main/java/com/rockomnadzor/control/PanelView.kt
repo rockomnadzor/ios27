@@ -630,6 +630,11 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             span = w / scale
             left0 = 0f
             top0 = h / 2f - 372f * scale
+            if (layout.any { it.row < 4 && it.row + Grid.height(it.key) > 4 }) {
+                scale = min(w / 1500f, h / 920f)
+                span = w / scale
+                top0 = h / 2f - 450f * scale
+            }
         } else {
             scale = min(w / 736f, h / 1100f)
             span = 736f
@@ -693,7 +698,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         val dim = if (image != null) 0x80 else if (blurred) 0x55 else 0xE6
         canvas.drawColor(((dim * shown).toInt() shl 24) or 0x2A2624)
         val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * shown).toInt())
-        status(canvas)
+        if (!editing) status(canvas)
         canvas.translate(left0, top0)
         canvas.scale(scale, scale)
         // плитки «собираются» из чуть увеличенного состояния
@@ -721,7 +726,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             canvas.restoreToCount(save)
             world.set(outer)
         }
-        if (!editing) pages.forEachIndexed { number, item ->
+        pages.forEachIndexed { number, item ->
             Icons.draw(canvas, item.icon, item.box.centerX(), item.box.centerY(),
                 item.iconSize * (1 - item.press * 0.15f), if (number == page) -1 else 0x80FFFFFF.toInt())
         }
@@ -764,13 +769,15 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         val save = canvas.save()
         canvas.translate(left0, y)
         canvas.scale(scale, scale)
+        val tight = !wide && top0 + 8f * scale < y + 16f * scale
+        if (tight) canvas.translate(52f, 0f)
         if ("plane" in state) {
             Icons.draw(canvas, "plane", 101f, 0f, 30f, -1)
         } else {
             Icons.draw(canvas, "cell", 101f, -1f, 40f, -1)
             label(canvas, carrier, 130f, 10f, 27f, -1, 600)
         }
-        canvas.translate(span - 736f, 0f)
+        canvas.translate(span - 736f - if (tight) 104f else 0f, 0f)
         label(canvas, "$battery%", 585f, 10f, 28f, -1, 600, Paint.Align.RIGHT)
         if ("rotation" in state) {
             val x = 585f - paint.measureText("$battery%") - 22f
@@ -929,10 +936,10 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         canvas.restoreToCount(save)
     }
 
-    private val addBox = RectF(148f, 1200f, 588f, 1272f)
+    private val addBox = RectF(178f, 1184f, 558f, 1284f)
 
     private fun addButton(canvas: Canvas) {
-        glass(canvas, addBox, 36f, 0x34)
+        glass(canvas, addBox, 50f, 0x34)
         paint.shader = null
         paint.style = Paint.Style.FILL
         paint.color = -1
@@ -940,7 +947,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         paint.color = 0xFF2A2624.toInt()
         canvas.drawRect(addBox.left + 31f, addBox.centerY() - 2f, addBox.left + 49f, addBox.centerY() + 2f, paint)
         canvas.drawRect(addBox.left + 38f, addBox.centerY() - 9f, addBox.left + 42f, addBox.centerY() + 9f, paint)
-        label(canvas, "Добавить элемент", addBox.left + 70f, addBox.centerY() + 10f, 29f, -1, 600)
+        label(canvas, "Добавить элемент", addBox.left + 74f, addBox.centerY() - 7f, 29f, -1, 600)
+        label(canvas, "управления", addBox.left + 74f, addBox.centerY() + 28f, 29f, -1, 600)
     }
 
     private val names = mapOf(
