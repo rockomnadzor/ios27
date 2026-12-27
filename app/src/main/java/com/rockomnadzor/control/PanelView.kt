@@ -149,6 +149,21 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private var page = 0
     private var position = 0f
     private var positionSpeed = 0f
+    /** Панель тянется за пальцем и пружинит обратно; в единицах макета. */
+    private var pullX = 0f
+    private var pullY = 0f
+    private var pullSpeedX = 0f
+    private var pullSpeedY = 0f
+    private var pullToX = 0f
+    private var pullToY = 0f
+    /** Растяжение ползунка, когда палец уходит за его край. */
+    private var stretch = 0f
+    private var stretchSpeed = 0f
+    private var stretchTo = 0f
+    private var stretched = ""
+
+    /** Чем дальше тянешь, тем сильнее сопротивление; дальше [limit] не уедет. */
+    private fun resist(distance: Float, limit: Float) = distance * limit / (limit + abs(distance) * 2f)
 
     private fun set(id: String, on: Boolean) {
         if (on) state.add(id) else state.remove(id)
@@ -230,6 +245,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     private fun startEdit() {
+        release()
         editing = true
         page = 0
         active = null
@@ -537,14 +553,21 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 }
                 val item = active
                 if (dragged && !held && item != null && slider(item)) {
-                    val value = (startValue + (downY - event.y) / scale / item.box.height()).coerceIn(0f, 1f)
-                    setLevel(item.id, value)
+                    val raw = startValue + (downY - event.y) / scale / item.box.height()
+                    stretched = item.id
+                    stretchTo = resist(raw - raw.coerceIn(0f, 1f), 0.14f)
+                    setLevel(item.id, raw.coerceIn(0f, 1f))
+                } else if (dragged && !held) {
+                    pullToX = resist((event.x - downX) / scale, 50f)
+                    pullToY = resist((event.y - downY) / scale, 190f)
                 }
+                animateNow()
             }
             MotionEvent.ACTION_UP -> {
                 ui.removeCallbacks(longPress)
                 val item = active
                 active = null
+                release()
                 val swipe = downY - event.y
                 if (held) {
                     // долгое нажатие уже всё сделало
@@ -553,7 +576,11 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 } else if (dragged && abs(swipe) > 90 * scale) {
                     // свайп листает страницы, на последней (и от нижнего края) вверх закрывает
                     val fromBottom = downY > height * 0.85f
-                    if (swipe > 0 && (fromBottom || page == pages.lastIndex)) dismiss()
+                    if (swipe > 0 && (fromBottom || page == pages.lastIndex)) {
+                        // при закрытии плитки улетают вслед за пальцем
+                        pullToY = -150f
+                        dismiss()
+                    }
                     else turn(page + if (swipe > 0) 1 else -1)
                 } else if (!dragged) {
                     if (item != null) {
@@ -568,6 +595,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             MotionEvent.ACTION_CANCEL -> {
                 ui.removeCallbacks(longPress)
                 active = null
+                release()
                 animateNow()
             }
         }
@@ -586,6 +614,12 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun release() {
+        pullToX = 0f
+        pullToY = 0f
+        stretchTo = 0f
     }
 
     private fun slider(item: Item) = item.id == "brightness" || item.id == "volume"
@@ -662,6 +696,12 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             positionSpeed += (page - position) * 220f * dt
             positionSpeed -= positionSpeed * 27f * dt
             position += positionSpeed * dt
+            pullSpeedX += ((pullToX - pullX) * 420f - pullSpeedX * 26f) * dt
+            pullSpeedY += ((pullToY - pullY) * 420f - pullSpeedY * 26f) * dt
+            pullX += pullSpeedX * dt
+            pullY += pullSpeedY * dt
+            stretchSpeed += ((stretchTo - stretch) * 500f - stretchSpeed * 22f) * dt
+            stretch += stretchSpeed * dt
             for (item in items + pages + tops) {
                 val press = if (item === active) 1f else 0f
                 item.speed += (press - item.press) * 500f * dt
@@ -673,6 +713,10 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         if (abs((if (closing) 0f else 1f) - appear) > 0.002f) moving = true
         if ((items + pages + tops).any { abs((if (it === active) 1f else 0f) - it.press) > 0.002f }) moving = true
         if (abs(page - position) > 0.001f || abs(positionSpeed) > 0.01f) moving = true
+        if (abs(pullToX - pullX) > 0.2f || abs(pullToY - pullY) > 0.2f || abs(pullSpeedX) + abs(pullSpeedY) > 2f) {
+            moving = true
+        }
+        if (abs(stretchTo - stretch) > 0.001f || abs(stretchSpeed) > 0.01f) moving = true
         if (closing && appear < 0.05f) {
             frame = 0L
             post(close)
@@ -707,6 +751,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         world.setTranslate(left0, top0)
         world.preScale(scale, scale)
         world.preScale(zoom, zoom, span / 2, if (wide) 400f else 520f)
+        canvas.translate(pullX, pullY)
+        world.preTranslate(pullX, pullY)
 
         for (number in 0..pages.lastIndex) {
             val distance = number - position
@@ -871,7 +917,16 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     private fun grid(canvas: Canvas) {
-        if (!editing) return layout.forEach { tileDraw(canvas, it) }
+        if (!editing) return layout.forEach {
+            val lag = pullY * it.row * 0.09f
+            val save = canvas.save()
+            val before = Matrix(world)
+            canvas.translate(0f, lag)
+            world.preTranslate(0f, lag)
+            tileDraw(canvas, it)
+            canvas.restoreToCount(save)
+            world.set(before)
+        }
         paint.shader = null
         paint.style = Paint.Style.FILL
         for (row in 0 until Grid.ROWS) for (col in 0 until Grid.COLS) {
@@ -1087,6 +1142,13 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         canvas.scale(s, s, rect.centerX(), rect.centerY())
         val before = Matrix(world)
         world.preScale(s, s, rect.centerX(), rect.centerY())
+        if (item.id == stretched && slider(item)) {
+            val pivot = if (stretch > 0) rect.bottom else rect.top
+            val long = 1f + abs(stretch)
+            val narrow = 1f - abs(stretch) * 0.5f
+            canvas.scale(narrow, long, rect.centerX(), pivot)
+            world.preScale(narrow, long, rect.centerX(), pivot)
+        }
         val radius = min(rect.width(), rect.height()) / 2
         val on = item.id in state
         when {
