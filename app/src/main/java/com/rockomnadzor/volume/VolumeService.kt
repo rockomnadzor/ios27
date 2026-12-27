@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
@@ -14,10 +15,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import java.util.concurrent.Executors
 
 /** Ловит кнопки громкости и показывает свой ползунок вместо системной панели. */
 class VolumeService : AccessibilityService() {
@@ -89,15 +92,48 @@ class VolumeService : AccessibilityService() {
     }
 
     private fun step() {
+        bump()
         runCatching { audio.adjustStreamVolume(stream(), direction, 0) }
         show()
     }
+
+    private var pending = false
+    private val worker by lazy { Executors.newSingleThreadExecutor() }
+    private val withoutGlass = Runnable { attach(null) }
 
     fun show() {
         view?.let {
             it.wake()
             return
         }
+        if (pending) return
+        pending = true
+        if (Build.VERSION.SDK_INT < 30 || !prefs.flag("glass")) return attach(null)
+        // снимок делаем до появления ползунка, чтобы он сам в него не попал
+        ui.postDelayed(withoutGlass, 300)
+        runCatching {
+            takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val glass = runCatching {
+                        screenshot.hardwareBuffer.use { buffer ->
+                            Glass.from(Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)!!)
+                        }
+                    }.getOrNull()
+                    ui.post { attach(glass) }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    ui.post { attach(null) }
+                }
+            })
+        }.onFailure { attach(null) }
+    }
+
+    private fun attach(glass: Glass?) {
+        // опоздавший снимок уже не нужен
+        if (!pending) return
+        pending = false
+        ui.removeCallbacks(withoutGlass)
         val params = WindowManager.LayoutParams(
             1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -107,11 +143,23 @@ class VolumeService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= 28) {
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        val panel = VolumeView(this, prefs, audio, params) { hide() }
+        val panel = VolumeView(this, prefs, audio, params, glass) { hide() }
         panel.compact()
         windows.addView(panel, params)
         view = panel
         panel.wake()
+    }
+
+    /** Кнопку нажали на краю шкалы: капсула чуть растягивается. */
+    private fun bump() {
+        val stream = stream()
+        val atEnd = if (direction == AudioManager.ADJUST_RAISE) {
+            audio.getStreamVolume(stream) >= audio.getStreamMaxVolume(stream)
+        } else {
+            val low = if (Build.VERSION.SDK_INT >= 28) audio.getStreamMinVolume(stream) else 0
+            audio.getStreamVolume(stream) <= low
+        }
+        if (atEnd) view?.bump(direction == AudioManager.ADJUST_RAISE)
     }
 
     fun update() {
