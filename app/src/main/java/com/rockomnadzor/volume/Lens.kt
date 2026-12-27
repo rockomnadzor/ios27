@@ -91,7 +91,7 @@ class Lens(glass: Glass, private val blurred: Boolean = false) {
                 float3 col = mix(clear, milk, frost * smoothstep(0.0, depth, inside));
                 float grey = dot(col, float3(0.299, 0.587, 0.114));
                 col = mix(float3(grey), col, 1.5);
-                col = col * (1.0 - shade) + 0.15;
+                col = col * (1.0 - shade) + 0.11;
                 // мягкий отсвет сверху, чтобы капсула читалась и на чёрных обоях
                 float down = clamp((p.y - origin.y) / size.y, 0.0, 1.0);
                 col += 0.09 * (1.0 - smoothstep(0.0, 0.45, down));

@@ -64,7 +64,7 @@ class VolumeView(
     private val ring = Path()
     private val target = RectF()
     private val at = IntArray(2)
-    private val onLeft get() = prefs.store.getBoolean("left", false)
+    private val onLeft get() = prefs.store.getBoolean("left", true)
     private val screenH get() = resources.displayMetrics.heightPixels
 
     private val small = Bar(service.stream(), "")
@@ -75,7 +75,8 @@ class VolumeView(
     )
     private var expanded = false
     private val slide = Spring(0f, 300f, 0.82f)
-    private val wide = Spring(1f, 320f, 0.75f)
+    private val wide = Spring(0f, 320f, 0.78f)
+    private var fresh = true
     private val press = Spring(0f, 500f, 0.6f)
     private var frame = 0L
     // если шейдер не соберётся на какой-то прошивке, останется простое стекло
@@ -95,7 +96,7 @@ class VolumeView(
     private var startValue = 0f
     private var moved = false
 
-    private val length get() = min(prefs.number("length", 160) * d, screenH * 0.55f)
+    private val length get() = min(prefs.number("length", 150) * d, screenH * 0.55f)
 
     private val narrow = Runnable { wide.target = 0f; animateNow() }
     private val leave = Runnable { leaving = true; slide.target = 0f; animateNow() }
@@ -160,6 +161,8 @@ class VolumeView(
     }
 
     private fun show() {
+        // уехавший ползунок возвращается снова широким
+        if (leaving) fresh = true
         leaving = false
         slide.target = 1f
     }
@@ -167,10 +170,14 @@ class VolumeView(
     /** Нажали кнопку громкости. */
     fun wake() {
         show()
-        wide.target = 1f
-        removeCallbacks(narrow)
-        postDelayed(narrow, 1200)
-        keep(if (expanded) 5000 else 2600)
+        // как на айфоне: широким он выезжает только в первый раз, дальше уровень меняется в тонкой полоске
+        if (fresh || wide.target > 0f) {
+            fresh = false
+            wide.target = 1f
+            removeCallbacks(narrow)
+            postDelayed(narrow, 1100)
+        }
+        keep(if (expanded) 5000 else 3200)
         sync()
     }
 
@@ -218,12 +225,15 @@ class VolumeView(
     private fun drawSmall(canvas: Canvas) {
         val open = wide.value
         val grow = 1f + 0.08f * press.value
-        val width = (6 + 30 * open) * d * grow
-        val margin = 14 * d - 3 * d * grow * open
+        val width = (6 + 40 * open) * d * grow
+        val margin = 6 * d + 2 * d * open
+        // тонкая полоска чуть короче широкой капсулы
+        val height = length * (0.77f + 0.23f * open.coerceIn(0f, 1.1f))
         // при появлении и уходе выезжает из-за края
         val offset = (1 - slide.value) * (width + margin + 8 * d)
         val x = if (onLeft) margin - offset else this.width - margin - width + offset
-        small.box.set(x, MARGIN * d, x + width, MARGIN * d + length)
+        val top = MARGIN * d + (length - height) / 2
+        small.box.set(x, top, x + width, top + height)
         deform(small)
         capsule(canvas, small, slide.value.coerceIn(0f, 1f), ((open - 0.55f) / 0.45f).coerceIn(0f, 1f))
     }
@@ -330,7 +340,8 @@ class VolumeView(
 
         val value = bar.fill.value.coerceIn(0f, 1f)
         val edge = box.bottom - box.height() * value
-        paint.color = 0xF5FFFFFF.toInt()
+        // заполнение чуть прозрачное: сквозь него угадывается фон
+        paint.color = 0xE3FFFFFF.toInt()
         canvas.drawRect(box.left, edge, box.right, box.bottom, paint)
 
         if (iconAlpha > 0f) {
@@ -446,6 +457,7 @@ class VolumeView(
                 }
                 dragging = bar
                 show()
+                if (!expanded) wide.target = 1f
                 press.target = 1f
                 startValue = level(bar.stream)
                 removeCallbacks(leave)
