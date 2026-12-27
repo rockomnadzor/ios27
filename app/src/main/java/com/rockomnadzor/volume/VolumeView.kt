@@ -78,6 +78,11 @@ class VolumeView(
     private val wide = Spring(1f, 320f, 0.75f)
     private val press = Spring(0f, 500f, 0.6f)
     private var frame = 0L
+    private val lens = if (android.os.Build.VERSION.SDK_INT >= 33 && glass != null) Lens(glass) else null
+    /** В большой панели стекло лежит на уже размытом фоне, поэтому преломляет именно его. */
+    private val backLens = if (android.os.Build.VERSION.SDK_INT >= 33 && glass != null) {
+        Lens(Glass(stretched(glass), glass.soft))
+    } else null
     private var leaving = false
 
     private var dragging: Bar? = null
@@ -262,6 +267,9 @@ class VolumeView(
         canvas.restoreToCount(save)
     }
 
+    private fun stretched(glass: Glass) =
+        android.graphics.Bitmap.createScaledBitmap(glass.soft, glass.sharp.width, glass.sharp.height, true)
+
     /** Прямоугольник, в который ложится снимок всего экрана в координатах вида. */
     private fun place(glass: Glass) {
         target.set(-at[0].toFloat(), -at[1].toFloat(),
@@ -288,7 +296,14 @@ class VolumeView(
         clip.addRoundRect(box, radius, radius, Path.Direction.CW)
         canvas.clipPath(clip)
         val image = glass
-        if (image != null) {
+        val liquid = if (expanded) backLens else lens
+        if (liquid != null && canvas.isHardwareAccelerated && android.os.Build.VERSION.SDK_INT >= 33) {
+            paint.color = -1
+            paint.shader = liquid.shader(box, radius, at[0], at[1], if (expanded) 1f else 0.55f,
+                if (expanded) 0.3f else 0.16f, d)
+            canvas.drawRoundRect(box, radius, radius, paint)
+            paint.shader = null
+        } else if (image != null) {
             paint.color = -1
             paint.isFilterBitmap = true
             place(image)
@@ -332,7 +347,11 @@ class VolumeView(
         }
         canvas.restoreToCount(save)
 
-        // блик по кромке
+        // блик по кромке; у шейдерного стекла он уже есть
+        if (lens != null && canvas.isHardwareAccelerated) {
+            canvas.restoreToCount(layer)
+            return
+        }
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
