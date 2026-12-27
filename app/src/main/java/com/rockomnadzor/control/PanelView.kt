@@ -1,6 +1,10 @@
 package com.rockomnadzor.control
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.bluetooth.BluetoothManager
+import android.graphics.drawable.Drawable
+import android.provider.AlarmClock
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -48,21 +52,26 @@ import kotlin.math.sqrt
 /** Пункт управления. Всё рисуется в макете 736×1308. */
 @SuppressLint("ViewConstructor")
 class PanelView(context: Context, private val close: () -> Unit) : View(context) {
+    private enum class Form { CIRCLE, PILL, CARD, BARE, SLIDER }
+
     private class Item(
         val id: String,
         val box: RectF,
         val page: Int,
-        val icon: String = id,
-        val iconSize: Float = 58f,
+        var icon: String = id,
+        var iconSize: Float = 58f,
         val title: String = "",
     ) {
         var press = 0f
         var speed = 0f
         /** Элемент сетки, которому принадлежит кнопка; у остальных страниц пусто. */
         var key: String? = null
-        /** Для элементов сетки — место относительно угла элемента, для прочих — на экране. */
+        var form = Form.CIRCLE
+        /** Место на экране для страниц вне сетки. */
         val base = RectF(box)
     }
+
+    private val style = Style(context)
 
     private fun circle(id: String, x: Float, y: Float, r: Float, size: Float, icon: String = id, page: Int = 0) =
         Item(id, RectF(x - r, y - r, x + r, y + r), page, icon, size)
@@ -70,51 +79,110 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private fun pill(id: String, title: String, column: Int, row: Int, icon: String = id): Item {
         val x = 73f + column * 303f
         val y = 104f + row * 150f
-        return Item(id, RectF(x, y, x + 287f, y + 124f), 2, icon, 46f, title)
+        return Item(id, RectF(x, y, x + 287f, y + 124f), 2, icon, 46f, title).also { it.form = Form.PILL }
     }
 
     private fun anchorX(col: Int) = 73f + col * STEP_X
     private fun anchorY(row: Int) = 104f + row * STEP_Y
 
-    /** Кнопки элемента, заданные так, будто он стоит в клетке (col, row). */
-    private fun tile(key: String, col: Int, row: Int, vararg parts: Item) = key to parts.toList().onEach {
-        it.key = key
-        it.base.offset(-anchorX(col), -anchorY(row))
+    /** Кнопки каждого элемента сетки; живут, пока открыта панель, чтобы не терять анимацию нажатия. */
+    private val tiles = HashMap<String, List<Item>>()
+
+    private fun parts(key: String) = tiles.getOrPut(key) {
+        val ids = when (key) {
+            "net" -> listOf("plane", "share", "wifi", "cell", "bluetooth", "hotspot", "vpn", "gear")
+            "music" -> listOf("output", "prev", "play", "next")
+            else -> listOf(key)
+        }
+        ids.map { Item(it, RectF(), 0).apply { this.key = key } }
     }
 
-    private fun single(id: String, size: Float, icon: String = id) =
-        tile(id, 0, 0, circle(id, 135f, 166f, 63f, size, icon))
+    private fun iconName(id: String) = when (id) {
+        "brightness" -> "sun"
+        "volume" -> "speaker"
+        "focus" -> "moon"
+        else -> id
+    }
 
-    private val templates = mapOf(
-        tile("net", 0, 0,
-            circle("plane", 148f, 180f, 51f, 54f),
-            circle("share", 276f, 180f, 51f, 50f),
-            circle("wifi", 148f, 308f, 51f, 56f),
-            circle("cell", 248f, 279f, 23f, 30f),
-            circle("bluetooth", 304f, 279f, 23f, 28f),
-            circle("hotspot", 248f, 336f, 23f, 34f),
-            circle("vpn", 304f, 336f, 23f, 32f)),
-        tile("music", 2, 0,
-            circle("output", 601f, 168f, 37f, 40f),
-            circle("prev", 446f, 339f, 38f, 52f),
-            circle("play", 525f, 339f, 40f, 50f),
-            circle("next", 601f, 339f, 38f, 52f)),
-        tile("focus", 0, 0, Item("focus", RectF(73f, 104f, 352f, 228f), 0)),
-        tile("brightness", 0, 0, Item("brightness", RectF(73f, 104f, 197f, 384f), 0, "sun", 56f)),
-        tile("volume", 0, 0, Item("volume", RectF(73f, 104f, 197f, 384f), 0, "speaker", 56f)),
-        single("plane", 62f), single("wifi", 66f), single("cell", 74f), single("bluetooth", 66f),
-        single("hotspot", 74f), single("vpn", 64f), single("torch", 60f), single("record", 60f),
-        single("contrast", 62f), single("song", 62f), single("rotation", 74f), single("calc", 64f),
-        single("nfc", 62f), single("mirror", 60f), single("shot", 60f), single("qr", 60f),
-        single("battery", 62f), single("gear", 62f),
-    )
+    private fun iconScale(id: String) = when (id) {
+        "cell", "rotation", "hotspot" -> 74f
+        "wifi", "bluetooth" -> 66f
+        "vpn", "calc" -> 64f
+        else -> 61f
+    }
+
+    /** Расставляет кнопки элемента внутри его прямоугольника. */
+    private fun layoutTile(place: Place, rect: RectF) {
+        val items = parts(place.key)
+        fun at(index: Int, x: Float, y: Float, r: Float, size: Float) = items[index].let {
+            place(it.box, rect.left + x, rect.top + y, r)
+            it.icon = it.id
+            it.iconSize = size
+            it.form = if (it.id == "prev" || it.id == "play" || it.id == "next") Form.BARE else Form.CIRCLE
+        }
+        val kx = rect.width() / (124f + (place.w - 1) * STEP_X)
+        when (place.key) {
+            "net" -> if (place.w == 2) {
+                val k = minOf(kx, 1f)
+                at(0, 75f * k, 76f * k, 51f * k, 54f * k)
+                at(1, 203f * k, 76f * k, 51f * k, 50f * k)
+                at(2, 75f * k, 204f * k, 51f * k, 56f * k)
+                at(3, 175f * k, 175f * k, 23f * k, 30f * k)
+                at(4, 231f * k, 175f * k, 23f * k, 28f * k)
+                at(5, 175f * k, 232f * k, 23f * k, 34f * k)
+                at(6, 231f * k, 232f * k, 23f * k, 32f * k)
+                items[7].box.setEmpty()
+            } else {
+                // широкая плитка: восемь крупных кнопок в два ряда
+                val step = (rect.width() - 150f) / 3
+                for (i in 0..7) at(i, 75f + (i % 4) * step, 76f + (i / 4) * (rect.height() - 152f),
+                    minOf(51f, step * 0.42f), minOf(56f, step * 0.45f))
+            }
+            "music" -> if (place.w == 2) {
+                val k = minOf(kx, 1f)
+                at(0, 217f * k, 64f * k, 37f * k, 40f * k)
+                at(1, 62f * k, 235f * k, 38f * k, 52f * k)
+                at(2, 141f * k, 235f * k, 40f * k, 50f * k)
+                at(3, 217f * k, 235f * k, 38f * k, 52f * k)
+            } else {
+                val w = rect.width()
+                val h = rect.height()
+                at(0, w - 62f, 64f, 37f, 40f)
+                at(1, w * 0.56f, h - 56f, 38f, 52f)
+                at(2, w * 0.72f, h - 56f, 40f, 50f)
+                at(3, w * 0.88f, h - 56f, 38f, 52f)
+            }
+            else -> {
+                val item = items[0]
+                item.icon = if (place.key.startsWith(Grid.APP)) "app" else iconName(item.id)
+                item.box.set(rect)
+                item.form = when {
+                    item.id == "brightness" || item.id == "volume" -> Form.SLIDER
+                    place.w == 1 && place.h == 1 -> Form.CIRCLE
+                    place.h == 1 -> Form.PILL
+                    else -> Form.CARD
+                }
+                if (item.form == Form.CIRCLE) {
+                    val r = minOf(rect.width(), rect.height()) / 2 + 1f
+                    place(item.box, rect.centerX(), rect.centerY(), r)
+                    item.iconSize = iconScale(item.id) * r / 63f
+                } else {
+                    item.iconSize = when (item.form) {
+                        Form.CARD -> 120f
+                        Form.SLIDER -> 56f
+                        else -> 52f
+                    }
+                }
+            }
+        }
+    }
 
     private val others = listOf(
         // вторая страница: плеер
         circle("output", 601f, 180f, 40f, 44f, page = 1),
-        circle("prev", 240f, 850f, 60f, 80f, page = 1),
-        circle("play", 368f, 850f, 62f, 74f, page = 1),
-        circle("next", 496f, 850f, 60f, 80f, page = 1),
+        circle("prev", 240f, 850f, 60f, 80f, page = 1).also { it.form = Form.BARE },
+        circle("play", 368f, 850f, 62f, 74f, page = 1).also { it.form = Form.BARE },
+        circle("next", 496f, 850f, 60f, 80f, page = 1).also { it.form = Form.BARE },
         // третья страница: всё о связи и то, что не поместилось на первой
         pill("plane", "Авиарежим", 0, 0),
         pill("wifi", "Wi-Fi", 1, 0),
@@ -131,15 +199,19 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     )
 
     private var layout = Grid.parse(PanelService.prefs(context).getString("layout", null))
-    private var items = layout.flatMap { templates.getValue(it.key) } + others
+    private var items = layout.flatMap { parts(it.key) } + others
     /** Кнопки над плитками: редактирование и выключение. */
-    private val tops = listOf(circle("edit", 103f, 40f, 32f, 0f), circle("power", 633f, 40f, 32f, 0f))
+    private val tops = if (style.flag(Style.BUTTONS)) {
+        listOf(circle("edit", 103f, 40f, 32f, 0f), circle("power", 633f, 40f, 32f, 0f))
+    } else emptyList()
     private var editing = false
-    private var picking = false
     private var dragging: Place? = null
+    private var resizing: String? = null
     private var dragX = 0f
     private var dragY = 0f
     private var tapped = false
+    /** Открытое поверх панели окно: раскрытая плитка или список. */
+    private var overlay: Overlay? = null
 
     private val pages = listOf(
         circle("page0", 700f, 550f, 34f, 38f, "heart", -1),
@@ -165,6 +237,23 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
 
     /** Чем дальше тянешь, тем сильнее сопротивление; дальше [limit] не уедет. */
     private fun resist(distance: Float, limit: Float) = distance * limit / (limit + abs(distance) * 2f)
+
+    /** Палец тянет панель с полоски: [fraction] от 0 (не видно) до 1 (открыта). */
+    fun follow(fraction: Float) {
+        following = true
+        followTo = fraction.coerceIn(0f, 1f)
+        animateNow()
+    }
+
+    /** Палец отпущен: доехать до конца или уехать обратно. */
+    fun settle(open: Boolean) {
+        following = false
+        if (!open) dismiss() else animateNow()
+    }
+
+    private fun buzz(kind: Int = HapticFeedbackConstants.VIRTUAL_KEY) {
+        if (style.flag(Style.HAPTIC)) performHapticFeedback(kind)
+    }
 
     private fun set(id: String, on: Boolean) {
         if (on) state.add(id) else state.remove(id)
@@ -194,23 +283,16 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
 
     private fun tileRect(place: Place): RectF {
         val (x, y) = corner(place)
-        return RectF(x, y, x + 124f + (Grid.width(place.key) - 1) * STEP_X, y + 124f + (Grid.height(place.key) - 1) * STEP_Y)
+        if (wide && place.row >= 4 && place.w == 1 && place.h == 1) {
+            val cx = rightLeft + rightStep * (place.col + 0.5f)
+            val cy = 104f + rightRadius + (place.row - 4) * rightStep
+            return RectF(cx - rightRadius, cy - rightRadius, cx + rightRadius, cy + rightRadius)
+        }
+        return RectF(x, y, x + 124f + (place.w - 1) * STEP_X, y + 124f + (place.h - 1) * STEP_Y)
     }
 
     private fun arrange() {
-        for (place in layout) {
-            val (x, y) = corner(place)
-            val small = wide && place.row >= 4 && Grid.width(place.key) == 1 && Grid.height(place.key) == 1
-            for (item in templates.getValue(place.key)) {
-                if (small) {
-                    place(item.box, rightLeft + rightStep * (place.col + 0.5f),
-                        104f + rightRadius + (place.row - 4) * rightStep, rightRadius)
-                } else {
-                    item.box.set(item.base)
-                    item.box.offset(x, y)
-                }
-            }
-        }
+        layout.forEach { layoutTile(it, tileRect(it)) }
         (others + pages).forEach { it.box.set(it.base) }
         if (!wide) return
         for (item in others) {
@@ -240,7 +322,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private fun change(new: List<Place>) {
         layout = new
         PanelService.prefs(context).edit().putString("layout", Grid.format(new)).apply()
-        items = layout.flatMap { templates.getValue(it.key) } + others
+        items = layout.flatMap { parts(it.key) } + others
         arrange()
         invalidate()
     }
@@ -255,8 +337,9 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
 
     private fun stopEdit() {
         editing = false
-        picking = false
+        overlay = null
         dragging = null
+        resizing = null
         animateNow()
     }
 
@@ -275,6 +358,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private var appear = 0f
     private var appearSpeed = 0f
     private var closing = false
+    private var following = false
+    private var followTo = 0f
     private var frame = 0L
 
     private var brightness = 0.5f
@@ -295,15 +380,23 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private val longPress = Runnable {
         val item = active
         held = true
+        val x = (downX - left0) / scale
+        val y = (downY - top0) / scale
         if (item == null) {
-            // долгое нажатие по пустому месту включает редактирование, как в iOS
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            if (!wide && page == 0) startEdit() else openSettings("gear")
+            val card = if (page == 0) layout.firstOrNull { tileRect(it).contains(x, y) } else null
+            buzz(HapticFeedbackConstants.LONG_PRESS)
+            when {
+                card != null -> expand(card.key, tileRect(card))
+                // долгое нажатие по пустому месту включает редактирование, как в iOS
+                !wide && page == 0 -> startEdit()
+                else -> openSettings("gear")
+            }
             return@Runnable
         }
         if (item.page < 0 || item in tops) return@Runnable
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        openSettings(item.id)
+        buzz(HapticFeedbackConstants.LONG_PRESS)
+        active = null
+        expand(item.id, RectF(item.box))
     }
 
     private val torch = object : CameraManager.TorchCallback() {
@@ -383,6 +476,12 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             set("record", it.isNotBlank())
             invalidate()
         }
+        if (layout.any { it.key == "night" }) {
+            Shell.run(context, "settings get secure night_display_activated") {
+                set("night", it.trim() == "1")
+                invalidate()
+            }
+        }
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         if (active?.id != "volume") volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
         if (active?.id != "brightness") {
@@ -426,15 +525,51 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             "focus" -> flip(item, "cmd notification set_dnd priority", "cmd notification set_dnd off")
             "battery" -> flip(item, "cmd power set-mode 1", "cmd power set-mode 0")
             "contrast" -> flip(item, "cmd uimode night yes", "cmd uimode night no")
+            "night" -> flip(item, "settings put secure night_display_activated 1",
+                "settings put secure night_display_activated 0")
+            "memory" -> cleanMemory()
+            "lock" -> lockScreen()
             "record" -> record()
             "shot" -> screenshot()
             "torch" -> torchId()?.let { runCatching { camera.setTorchMode(it, "torch" !in state) } }
             "prev" -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             "play" -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             "next" -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
-            else -> openSettings(item.id)
+            else -> if (item.id.startsWith(Grid.APP)) launch(item.id.removePrefix(Grid.APP)) else openSettings(item.id)
         }
         invalidate()
+    }
+
+    private fun launch(name: String) {
+        val intent = context.packageManager.getLaunchIntentForPackage(name)
+        if (intent == null) {
+            Toast.makeText(context, "Приложение удалено", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        dismiss()
+    }
+
+    private fun freeMemory(): Long {
+        val info = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+        return info.availMem / (1024 * 1024)
+    }
+
+    private fun cleanMemory() {
+        if (!Shell.granted()) return shell("true")
+        val before = freeMemory()
+        Shell.run(context, "am kill-all") {
+            val gained = (freeMemory() - before).coerceAtLeast(0)
+            Toast.makeText(context, "Освобождено $gained МБ, свободно ${freeMemory()} МБ", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun lockScreen() {
+        if (!Shell.granted()) return shell("true")
+        val app = context.applicationContext
+        dismiss()
+        Handler(Looper.getMainLooper()).postDelayed({ Shell.run(app, "input keyevent 223") }, 300)
     }
 
     private fun powerMenu() {
@@ -507,6 +642,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             "qr" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             "calc" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)
             "gear" -> Intent(context, MainActivity::class.java)
+            "timer" -> Intent(AlarmClock.ACTION_SHOW_TIMERS)
             "song" -> context.packageManager.getLaunchIntentForPackage("com.shazam.android")
                 ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://www.shazam.com"))
             else -> return
@@ -523,6 +659,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     fun dismiss() {
         if (closing) return
         closing = true
+        following = false
         animateNow()
     }
 
@@ -532,6 +669,11 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val x = (event.x - left0) / scale
         val y = (event.y - top0) / scale
+        overlay?.let {
+            it.touch(event, x, y)
+            animateNow()
+            return true
+        }
         if (editing) return editTouch(event, x, y)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -543,7 +685,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 held = false
                 // у маленьких кружков зона нажатия чуть больше самих кружков
                 val visible = items.filter { it.page == page } + pages +
-                    if (page != 0) emptyList() else if (wide) tops.drop(1) else tops
+                    if (page != 0) emptyList() else if (wide) tops.filter { it.id == "power" } else tops
                 active = visible.firstOrNull { it.box.contains(x, y) }
                     ?: visible.firstOrNull { it.box.width() < 60 && RectF(it.box).apply { inset(-5f, -5f) }.contains(x, y) }
                 startValue = if (active?.id == "volume") volume else brightness
@@ -599,7 +741,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                     }
                 } else if (!dragged) {
                     if (item != null) {
-                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        buzz()
                         tap(item)
                     } else if (cardsOf(page).none { it.contains(x, y) }) {
                         dismiss()
@@ -621,7 +763,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) {
                 when {
-                    picking -> { picking = false; animateNow() }
+                    overlay != null -> { overlay = null; animateNow() }
                     editing -> stopEdit()
                     else -> dismiss()
                 }
@@ -637,7 +779,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         stretchTo = 0f
     }
 
-    private fun slider(item: Item) = item.id == "brightness" || item.id == "volume"
+    private fun slider(item: Item) = item.form == Form.SLIDER
 
     private var brightnessSent = 0L
 
@@ -674,18 +816,19 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         wide = w > h
+        val size = style.part(Style.SIZE)
         if (wide) {
-            scale = min(w / 1500f, h / 760f)
+            scale = min(w / 1500f, h / 760f) * size
             span = w / scale
             left0 = 0f
             top0 = h / 2f - 372f * scale
-            if (layout.any { it.row < 4 && it.row + Grid.height(it.key) > 4 }) {
-                scale = min(w / 1500f, h / 920f)
+            if (layout.any { it.row < 4 && it.row + it.h > 4 }) {
+                scale = min(w / 1500f, h / 920f) * size
                 span = w / scale
                 top0 = h / 2f - 450f * scale
             }
         } else {
-            scale = min(w / 736f, h / 1100f)
+            scale = min(w / 736f, h / 1100f) * size
             span = 736f
             left0 = (w - 736f * scale) / 2
             top0 = ((h - 1308f * scale) * 0.3f).coerceAtLeast(0f)
@@ -702,17 +845,26 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         var left = min((now - frame) / 1e9f, 0.064f)
         frame = now
         var moving = false
+        val pace = style.part(Style.SPEED)
+        // чем больше упругость, тем слабее тормоз пружин
+        val brake = 1.3f - style.part(Style.BOUNCE) * 0.85f
+        left *= pace
         while (left > 0f) {
             val dt = min(left, 0.004f)
-            val target = if (closing) 0f else 1f
-            appearSpeed += (target - appear) * 320f * dt
-            appearSpeed -= appearSpeed * 30f * dt
-            appear += appearSpeed * dt
+            if (following && !closing) {
+                appear += (followTo - appear) * min(1f, dt * 45f)
+                appearSpeed = 0f
+            } else {
+                val target = if (closing) 0f else 1f
+                appearSpeed += (target - appear) * 320f * dt
+                appearSpeed -= appearSpeed * 30f * brake * dt
+                appear += appearSpeed * dt
+            }
             positionSpeed += (page - position) * 220f * dt
-            positionSpeed -= positionSpeed * 27f * dt
+            positionSpeed -= positionSpeed * 27f * brake * dt
             position += positionSpeed * dt
-            pullSpeedX += ((pullToX - pullX) * 420f - pullSpeedX * 26f) * dt
-            pullSpeedY += ((pullToY - pullY) * 420f - pullSpeedY * 26f) * dt
+            pullSpeedX += ((pullToX - pullX) * 420f - pullSpeedX * 26f * brake) * dt
+            pullSpeedY += ((pullToY - pullY) * 420f - pullSpeedY * 26f * brake) * dt
             pullX += pullSpeedX * dt
             pullY += pullSpeedY * dt
             stretchSpeed += ((stretchTo - stretch) * 500f - stretchSpeed * 22f) * dt
@@ -720,12 +872,15 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             for (item in items + pages + tops) {
                 val press = if (item === active) 1f else 0f
                 item.speed += (press - item.press) * 500f * dt
-                item.speed -= item.speed * 28f * dt
+                item.speed -= item.speed * 28f * brake * dt
                 item.press += item.speed * dt
             }
+            overlay?.step(dt, brake)
             left -= dt
         }
-        if (abs((if (closing) 0f else 1f) - appear) > 0.002f) moving = true
+        val goal = if (closing) 0f else if (following) followTo else 1f
+        if (abs(goal - appear) > 0.002f) moving = true
+        if (overlay?.moving() == true) moving = true
         if ((items + pages + tops).any { abs((if (it === active) 1f else 0f) - it.press) > 0.002f }) moving = true
         if (abs(page - position) > 0.001f || abs(positionSpeed) > 0.01f) moving = true
         if (abs(pullToX - pullX) > 0.2f || abs(pullToY - pullY) > 0.2f || abs(pullSpeedX) + abs(pullSpeedY) > 2f) {
@@ -749,21 +904,38 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             paint.reset()
             paint.isAntiAlias = true
             paint.isFilterBitmap = true
-            paint.alpha = (255 * shown).toInt()
             screen.set(0f, 0f, image.width.toFloat(), image.height.toFloat())
+            // размытие фона — это смесь чёткого снимка и размытого
+            val blur = style.part(Style.BLUR)
+            if (blur < 1f) {
+                paint.alpha = (255 * shown).toInt()
+                canvas.drawBitmap(image.sharp, null, screen, paint)
+            }
+            paint.alpha = (255 * shown * blur).toInt()
             canvas.drawBitmap(image.soft, null, screen, paint)
             paint.alpha = 255
         }
-        val dim = if (image != null) 0x80 else if (blurred) 0x55 else 0xE6
-        canvas.drawColor(((dim * shown).toInt() shl 24) or 0x2A2624)
-        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * shown).toInt())
-        if (!editing) status(canvas)
+        // без снимка и размытия фон делаем плотнее, чтобы плитки читались
+        val extra = if (image != null) 0f else if (blurred) 0f else 0.4f
+        val dim = (255 * (style.part(Style.DIM) + extra).coerceAtMost(0.95f)).toInt()
+        val tone = Style.backgrounds.getOrElse(PanelService.prefs(context).getInt("background", 0)) { Style.backgrounds[0] }
+        canvas.drawColor(((dim * shown).toInt() shl 24) or tone.second)
+        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(),
+            (255 * (shown * 1.6f).coerceAtMost(1f)).toInt())
+        if (!editing && style.flag(Style.STATUS)) status(canvas)
         canvas.translate(left0, top0)
         canvas.scale(scale, scale)
         world.setTranslate(left0, top0)
         world.preScale(scale, scale)
-        // панель выезжает сверху и тянется за пальцем как одно целое
-        val slide = pullY - (1f - appear) * 700f
+        val entrance = PanelService.prefs(context).getInt("entrance", 0)
+        if (entrance == 2) {
+            val zoom = 0.82f + 0.18f * appear
+            canvas.scale(zoom, zoom, span / 2, if (wide) 400f else 600f)
+            world.preScale(zoom, zoom, span / 2, if (wide) 400f else 600f)
+        }
+        // панель выезжает и тянется за пальцем как одно целое
+        val travel = if (entrance == 2) 0f else (if (entrance == 1) 1f else -1f) * height / scale * 0.7f
+        val slide = pullY + (1f - appear) * travel
         canvas.translate(0f, slide)
         world.preTranslate(0f, slide)
 
@@ -776,9 +948,9 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             world.preTranslate(0f, distance * 900f)
             if (number == 0) {
                 grid(canvas)
-                if (!editing) tops.forEachIndexed { i, item -> if (i == 1 || !wide) topButton(canvas, item) }
+                if (!editing) tops.forEach { if (it.id == "power" || !wide) topButton(canvas, it) }
             } else {
-                cardsOf(number).forEach { glass(canvas, it, 60f, 0x3A) }
+                cardsOf(number).forEach { glass(canvas, it, round(it, 60f), 0x3A) }
                 if (number == 1) player(canvas)
                 others.forEach { if (it.page == number) draw(canvas, it) }
             }
@@ -790,8 +962,15 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 item.iconSize * (1 - item.press * 0.15f), if (number == page) -1 else 0x80FFFFFF.toInt())
         }
         if (editing) addButton(canvas)
-        if (picking) picker(canvas)
         canvas.restoreToCount(layer)
+        overlay?.let {
+            // окна поверх панели не выезжают вместе с плитками
+            val save = canvas.save()
+            canvas.translate(left0, top0)
+            canvas.scale(scale, scale)
+            it.draw(canvas, RectF(-left0 / scale, -top0 / scale, (width - left0) / scale, (height - top0) / scale))
+            canvas.restoreToCount(save)
+        }
     }
 
     var blurred = false
@@ -801,7 +980,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         set(value) {
             field = value
             lens = if (value != null && android.os.Build.VERSION.SDK_INT >= 33) {
-                runCatching { Lens(value) }.getOrNull()
+                runCatching { Lens(value, style) }.getOrNull()
             } else null
         }
     private var lens: Lens? = null
@@ -873,7 +1052,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             paint.shader = null
             return
         }
-        paint.color = (alpha shl 24) or 0xFFFFFF
+        paint.color = ((alpha * style.number(Style.LIFT) / Style.LIFT.initial).coerceIn(10, 160) shl 24) or 0xFFFFFF
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
@@ -915,18 +1094,22 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         return if (count >= text.length) text else text.take((count - 1).coerceAtLeast(0)) + "…"
     }
 
+    private fun round(rect: RectF, full: Float = min(rect.width(), rect.height()) / 2) =
+        full * style.part(Style.CORNER)
+
     /** Плитка целиком: подложка, кнопки и всё, что на ней нарисовано. */
     private fun tileDraw(canvas: Canvas, place: Place) {
-        if (place.key == "net" || place.key == "music") glass(canvas, tileRect(place), 60f, 0x3A)
-        if (place.key == "music") {
-            // обложка и название нарисованы для клетки (2, 0) и сдвигаются вместе с плиткой
-            val (x, y) = corner(place)
-            val save = canvas.save()
-            canvas.translate(x - anchorX(2), y - anchorY(0))
-            media(canvas)
-            canvas.restoreToCount(save)
+        if (place.key == "net" || place.key == "music") {
+            val rect = tileRect(place)
+            glass(canvas, rect, round(rect, 60f), 0x3A)
         }
-        templates.getValue(place.key).forEach { draw(canvas, it) }
+        if (place.key == "music") media(canvas, place, tileRect(place))
+        parts(place.key).forEach { if (!it.box.isEmpty) draw(canvas, it) }
+        if (style.flag(Style.LABELS) && place.w == 1 && place.h == 1) {
+            val rect = tileRect(place)
+            label(canvas, fit(name(place.key), 18f, 150f), rect.centerX(), rect.bottom + 22f, 18f, -1, 600,
+                Paint.Align.CENTER)
+        }
     }
 
     private fun grid(canvas: Canvas) {
@@ -938,7 +1121,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             canvas.drawCircle(anchorX(col) + 62f, anchorY(row) + 62f, 60f, paint)
         }
         val held = dragging
-        layout.forEach { if (it != held) editTile(canvas, it) }
+        layout.forEach { if (it.key != held?.key) editTile(canvas, it) }
         if (held != null) {
             val rect = tileRect(held)
             val save = canvas.save()
@@ -956,7 +1139,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private fun editTile(canvas: Canvas, place: Place) {
         tileDraw(canvas, place)
         val rect = tileRect(place)
-        val radius = if (place.key == "net" || place.key == "music") 66f else min(rect.width(), rect.height()) / 2 + 6f
+        val radius = round(rect, min(60f, min(rect.width(), rect.height()) / 2)) + 6f
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 7f
@@ -964,6 +1147,13 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         box.set(rect)
         box.inset(-6f, -6f)
         canvas.drawRoundRect(box, radius, radius, paint)
+        if (Grid.sizes(place.key).size > 1) {
+            // дуга в углу: потяни, чтобы изменить размер
+            paint.strokeWidth = 14f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = 0xD0FFFFFF.toInt()
+            canvas.drawArc(rect.right - 52f, rect.bottom - 52f, rect.right + 6f, rect.bottom + 6f, 15f, 60f, false, paint)
+        }
         // кружок с минусом убирает элемент
         paint.style = Paint.Style.FILL
         paint.color = 0xF0606066.toInt()
@@ -1016,37 +1206,276 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         "hotspot" to "Модем", "vpn" to "VPN", "torch" to "Фонарик", "record" to "Запись", "contrast" to "Тема",
         "song" to "Что играет", "rotation" to "Поворот", "calc" to "Калькулятор", "nfc" to "NFC",
         "mirror" to "Трансляция", "shot" to "Снимок", "qr" to "Камера", "battery" to "Экономия", "gear" to "Настройки",
+        "timer" to "Таймер", "night" to "Тёплый экран", "memory" to "Память", "lock" to "Блокировка",
     )
 
-    private fun hidden() = Grid.keys.filter { key -> layout.none { it.key == key } }
+    private val appCache = HashMap<String, Pair<String, Bitmap?>>()
 
-    private fun choice(index: Int) = 135f + (index % 4) * STEP_X to 200f + (index / 4) * 185f
+    /** Название и значок установленного приложения. */
+    private fun app(name: String) = appCache.getOrPut(name) {
+        runCatching {
+            val manager = context.packageManager
+            val info = manager.getApplicationInfo(name, 0)
+            manager.getApplicationLabel(info).toString() to bitmap(manager.getApplicationIcon(info))
+        }.getOrDefault("Нет" to null)
+    }
 
-    private fun picker(canvas: Canvas) {
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = 0xF21C1C1E.toInt()
-        canvas.drawRoundRect(40f, 40f, 696f, 1290f, 60f, 60f, paint)
-        label(canvas, "Добавить элемент", 368f, 110f, 32f, -1, 650, Paint.Align.CENTER)
-        val list = hidden()
-        if (list.isEmpty()) label(canvas, "Всё уже на экране", 368f, 300f, 28f, 0xA0FFFFFF.toInt(), align = Paint.Align.CENTER)
-        list.forEachIndexed { i, key ->
-            val (x, y) = choice(i)
-            paint.color = 0x30FFFFFF
-            canvas.drawCircle(x, y, 56f, paint)
-            val icon = when (key) {
-                "net", "wifi" -> "wifi"
-                "music" -> "note"
-                "brightness" -> "sun"
-                "volume" -> "speaker"
-                "focus" -> "moon"
-                "hotspot" -> "link"
-                "vpn" -> "globe"
-                else -> key
-            }
-            Icons.draw(canvas, icon, x, y, 56f, -1)
-            label(canvas, names[key].orEmpty(), x, y + 90f, 21f, -1, align = Paint.Align.CENTER)
+    private fun bitmap(icon: Drawable): Bitmap {
+        val picture = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, 144, 144)
+        icon.draw(Canvas(picture))
+        return picture
+    }
+
+    private fun name(key: String) =
+        if (key.startsWith(Grid.APP)) app(key.removePrefix(Grid.APP)).first else names[key].orEmpty()
+
+    /** Значок элемента в списках и на плитках. */
+    private fun symbol(canvas: Canvas, key: String, x: Float, y: Float, size: Float, color: Int) {
+        if (key.startsWith(Grid.APP)) {
+            val picture = app(key.removePrefix(Grid.APP)).second ?: return
+            box.set(x - size * 0.62f, y - size * 0.62f, x + size * 0.62f, y + size * 0.62f)
+            paint.shader = null
+            paint.color = -1
+            paint.isFilterBitmap = true
+            canvas.drawBitmap(picture, null, box, paint)
+            return
         }
+        val icon = when (key) {
+            "net" -> "wifi"
+            "music" -> "note"
+            "brightness" -> "sun"
+            "volume" -> "speaker"
+            "focus" -> "moon"
+            "hotspot" -> "link"
+            "vpn" -> "globe"
+            else -> key
+        }
+        Icons.draw(canvas, icon, x, y, size, color)
+    }
+
+    private fun addElement(key: String) {
+        val spot = Grid.free(layout, key)
+        if (spot == null) Toast.makeText(context, "Нет свободного места", Toast.LENGTH_SHORT).show()
+        else change(layout + spot)
+    }
+
+    private fun pickElement() {
+        val hidden = Grid.keys.filter { key -> layout.none { it.key == key } }
+        val choices = hidden.map { key ->
+            Choice(name(key), { canvas, x, y -> symbol(canvas, key, x, y, 56f, -1) }) {
+                overlay = null
+                addElement(key)
+            }
+        } + Choice("Приложение", { canvas, x, y ->
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.color = -1
+            for (i in 0..3) {
+                val l = x - 24f + (i % 2) * 27f
+                val t = y - 24f + (i / 2) * 27f
+                canvas.drawRoundRect(l, t, l + 21f, t + 21f, 6f, 6f, paint)
+            }
+        }) { pickApp() }
+        overlay = Picker(ink, "Добавить элемент", choices) { overlay = null }
+    }
+
+    private fun pickApp() {
+        val manager = context.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val choices = manager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(manager).toString() }
+            .distinctBy { it.first }
+            .filter { (id, _) -> id != context.packageName && layout.none { it.key == Grid.APP + id } }
+            .sortedBy { it.second.lowercase() }
+            .map { (id, title) ->
+                Choice(title, { canvas, x, y -> symbol(canvas, Grid.APP + id, x, y, 80f, -1) }) {
+                    overlay = null
+                    addElement(Grid.APP + id)
+                }
+            }
+        overlay = Picker(ink, "Приложения", choices) { overlay = null }
+    }
+
+    private val ink by lazy { Ink(font) }
+    private var networks = emptyList<Geometry.Network>()
+    private var wifiName = ""
+
+    private fun closeOverlay() {
+        overlay = null
+        animateNow()
+    }
+
+    private fun show(window: Overlay, from: RectF) {
+        // окно растёт из того места, где была плитка
+        window.anchor = from
+        overlay = window
+        animateNow()
+    }
+
+    /** Нажимает кнопку с этим именем, как будто по ней тапнули на панели. */
+    private fun press(id: String) = tap(Item(id, RectF(), 0))
+
+    private fun streamLevel(icon: String, stream: Int) = Level(icon, {
+        audio.getStreamVolume(stream).toFloat() / audio.getStreamMaxVolume(stream)
+    }, {
+        runCatching { audio.setStreamVolume(stream, (it * audio.getStreamMaxVolume(stream) + 0.5f).toInt(), 0) }
+        if (stream == AudioManager.STREAM_MUSIC) volume = it
+        invalidate()
+    })
+
+    private fun settingsButton(id: String) = Button("Настройки", { false }) { openSettings(id) }
+
+    /** Долгое нажатие раскрывает плитку; чему раскрываться нечем, открывает настройки. */
+    private fun expand(id: String, from: RectF) {
+        val window = when (id) {
+            "brightness" -> Sliders(ink, "Яркость", listOf(Level("sun", { brightness }, {
+                brightness = it
+                if (SystemClock.uptimeMillis() - brightnessSent > 100) flushBrightness()
+                invalidate()
+            }, { flushBrightness() })), listOf(
+                Button("Тёмная тема", { "contrast" in state }) { press("contrast") },
+                Button("Тёплый экран", { "night" in state }) { press("night") },
+                settingsButton("brightness"),
+            ), ::closeOverlay)
+            "volume" -> Sliders(ink, "Громкость", listOf(
+                streamLevel("note", AudioManager.STREAM_MUSIC),
+                streamLevel("speaker", AudioManager.STREAM_RING),
+                streamLevel("timer", AudioManager.STREAM_ALARM),
+            ), listOf(settingsButton("volume")), ::closeOverlay)
+            "torch" -> torchWindow() ?: return
+            "wifi" -> wifiWindow()
+            "bluetooth" -> Rows(ink, "Bluetooth", ::bluetoothRows, ::closeOverlay)
+            "net" -> Rows(ink, "Связь", ::connectionRows, ::closeOverlay)
+            "focus" -> Rows(ink, "Фокусирование", ::focusRows, ::closeOverlay)
+            "music", "play", "prev", "next", "output" -> Player(ink, { media }, { art },
+                streamLevel("speaker", AudioManager.STREAM_MUSIC), {
+                    mediaKey(when (it) {
+                        -1 -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                        1 -> KeyEvent.KEYCODE_MEDIA_NEXT
+                        else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    })
+                }, { openSettings("output") }, ::closeOverlay)
+            else -> return if (id.startsWith(Grid.APP)) appInfo(id.removePrefix(Grid.APP)) else openSettings(id)
+        }
+        show(window, from)
+    }
+
+    private fun appInfo(name: String) {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$name"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        dismiss()
+    }
+
+    /** Ползунок силы света есть с Android 13 и не на всех телефонах. */
+    private fun torchWindow(): Overlay? {
+        val id = torchId() ?: return null
+        var levels = 1
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            levels = runCatching {
+                camera.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL)
+            }.getOrNull() ?: 1
+        }
+        val toggle = Button("Включить или выключить", { "torch" in state }) { press("torch") }
+        var value = if ("torch" in state) 1f else 0f
+        val sliders = if (levels <= 1) emptyList() else listOf(Level("torch", { value }, {
+            value = it
+            if (android.os.Build.VERSION.SDK_INT >= 33) runCatching {
+                if (it <= 0f) camera.setTorchMode(id, false)
+                else camera.turnOnTorchWithStrengthLevel(id, (it * levels + 0.5f).toInt().coerceIn(1, levels))
+            }
+            invalidate()
+        }))
+        return Sliders(ink, "Фонарик", sliders, listOf(toggle), ::closeOverlay)
+    }
+
+    private fun wifiWindow(): Overlay {
+        fun read() {
+            Shell.run(context, "cmd wifi list-scan-results") {
+                networks = Geometry.networks(it)
+                invalidate()
+            }
+            Shell.run(context, "cmd wifi status") {
+                wifiName = Regex("Wifi is connected to \"(.*)\"").find(it)?.groupValues?.get(1).orEmpty()
+                invalidate()
+            }
+        }
+        Shell.run(context, "cmd wifi start-scan")
+        read()
+        ui.postDelayed({ if (isAttachedToWindow) read() }, 3000)
+        return Rows(ink, "Wi-Fi", ::wifiRows, ::closeOverlay)
+    }
+
+    /** Подключаться к сети отдаём системе: пароли и ключи ей виднее. */
+    private fun wifiPanel() {
+        val action = if (android.os.Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI
+        else Settings.ACTION_WIFI_SETTINGS
+        runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        dismiss()
+    }
+
+    private fun switchRow(id: String, title: String, icon: String = id) =
+        Row(title, if (id in state) "Включено" else "Выключено", icon, id in state) { press(id) }
+
+    private fun wifiRows(): List<Row> {
+        val rows = mutableListOf(switchRow("wifi", "Wi-Fi"))
+        if ("wifi" in state) {
+            if (!Shell.granted()) rows.add(Row("Список сетей", "Нужен Shizuku", null, false) { wifiPanel() })
+            networks.forEach {
+                val note = when {
+                    it.name == wifiName -> "Подключено"
+                    it.locked -> "Защищённая"
+                    else -> "Открытая"
+                }
+                rows.add(Row(it.name, note, "wifi", it.name == wifiName) { wifiPanel() })
+            }
+        }
+        rows.add(Row("Настройки Wi-Fi", "", "gear", false) { openSettings("wifi") })
+        return rows
+    }
+
+    private fun bluetoothRows(): List<Row> {
+        val rows = mutableListOf(switchRow("bluetooth", "Bluetooth"))
+        val paired = runCatching {
+            context.getSystemService(BluetoothManager::class.java).adapter.bondedDevices
+                .map { it.name ?: it.address }.sorted()
+        }.getOrNull()
+        if (paired == null) {
+            rows.add(Row("Список устройств", "Открой приложение, чтобы выдать доступ", null, false) {
+                openSettings("gear")
+            })
+        } else {
+            paired.forEach { rows.add(Row(it, "Сопряжено", "bluetooth", false) { openSettings("bluetooth") }) }
+        }
+        rows.add(Row("Настройки Bluetooth", "", "gear", false) { openSettings("bluetooth") })
+        return rows
+    }
+
+    private fun connectionRows() = listOf(
+        switchRow("plane", "Авиарежим"),
+        switchRow("wifi", "Wi-Fi"),
+        switchRow("cell", "Мобильные данные"),
+        switchRow("bluetooth", "Bluetooth"),
+        switchRow("nfc", "NFC"),
+        Row("Модем", "Открыть настройки", "link", false) { openSettings("hotspot") },
+        Row("VPN", "Открыть настройки", "globe", "vpn" in state) { openSettings("vpn") },
+    )
+
+    private fun focusRows(): List<Row> {
+        val mode = global("zen_mode")
+        fun row(title: String, note: String, value: Int, command: String) =
+            Row(title, note, "moon", mode == value) {
+                shell("cmd notification set_dnd $command")
+            }
+        return listOf(
+            row("Выключено", "Приходит всё", 0, "off"),
+            row("Только важные", "Избранные звонки и приложения", 1, "priority"),
+            row("Только будильники", "", 3, "alarms"),
+            row("Полная тишина", "", 2, "none"),
+            Row("Настройки", "", "gear", false) { openSettings("focus") },
+        )
     }
 
     private fun editTouch(event: MotionEvent, x: Float, y: Float): Boolean {
@@ -1057,28 +1486,44 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 dragged = false
                 tapped = false
                 dragging = null
+                resizing = null
                 dragX = 0f
                 dragY = 0f
-                if (picking) {
-                    tapped = true
-                    return true
-                }
                 val minus = layout.firstOrNull {
                     val rect = tileRect(it)
                     abs(x - rect.left - 12f) < 36f && abs(y - rect.top - 12f) < 36f
                 }
                 if (minus != null) {
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    buzz()
                     change(layout - minus)
                     return true
                 }
+                val corner = layout.firstOrNull {
+                    val rect = tileRect(it)
+                    Grid.sizes(it.key).size > 1 && abs(x - rect.right + 14f) < 34f && abs(y - rect.bottom + 14f) < 34f
+                }
+                if (corner != null) {
+                    resizing = corner.key
+                    buzz()
+                    return true
+                }
                 dragging = layout.firstOrNull { tileRect(it).contains(x, y) }
-                if (dragging == null) tapped = true
-                else performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                if (dragging == null) tapped = true else buzz()
             }
             MotionEvent.ACTION_MOVE -> {
                 if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) dragged = true
-                if (dragging != null && dragged) {
+                val key = resizing
+                if (key != null && dragged) {
+                    val place = layout.firstOrNull { it.key == key } ?: return true
+                    val rect = tileRect(place)
+                    val w = ((x - rect.left - 124f) / STEP_X).roundToInt() + 1
+                    val h = ((y - rect.top - 124f) / STEP_Y).roundToInt() + 1
+                    val new = Grid.resize(layout, key, w, h)
+                    if (new != layout) {
+                        buzz()
+                        change(new)
+                    }
+                } else if (dragging != null && dragged) {
                     dragX = (event.x - downX) / scale
                     dragY = (event.y - downY) / scale
                 }
@@ -1086,44 +1531,42 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             MotionEvent.ACTION_UP -> {
                 val held = dragging
                 dragging = null
+                resizing = null
                 if (held != null && dragged) {
                     val col = ((anchorX(held.col) + dragX - 73f) / STEP_X).roundToInt()
                     val row = ((anchorY(held.row) + dragY - 104f) / STEP_Y).roundToInt()
                     change(Grid.move(layout, held.key, col, row))
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    buzz()
                 } else if (tapped && !dragged) {
-                    if (picking) pick(x, y)
-                    else if (addBox.contains(x, y)) picking = true
-                    else stopEdit()
+                    if (addBox.contains(x, y)) pickElement() else stopEdit()
                 }
                 tapped = false
             }
-            MotionEvent.ACTION_CANCEL -> dragging = null
+            MotionEvent.ACTION_CANCEL -> {
+                dragging = null
+                resizing = null
+            }
         }
         animateNow()
         return true
     }
 
-    private fun pick(x: Float, y: Float) {
-        val key = hidden().withIndex().firstOrNull { (i, _) ->
-            val (cx, cy) = choice(i)
-            abs(x - cx) < 70f && y > cy - 70f && y < cy + 105f
-        }?.value
-        picking = false
-        if (key == null) return
-        val spot = Grid.free(layout, key)
-        if (spot == null) Toast.makeText(context, "Нет свободного места", Toast.LENGTH_SHORT).show()
-        else change(layout + spot)
-    }
-
-    private fun media(canvas: Canvas) {
-        cover(canvas, RectF(409f, 131f, 505f, 226f), 20f)
+    /** Обложка и название внутри плитки плеера. */
+    private fun media(canvas: Canvas, place: Place, rect: RectF) {
         val playing = media
+        val big = place.w > 2
+        val k = min(1f, rect.width() / (124f + (place.w - 1) * STEP_X))
+        val art = if (big) RectF(rect.left + 26f, rect.top + 30f, rect.left + 246f, rect.bottom - 30f)
+        else RectF(rect.left + 25f * k, rect.top + 27f * k, rect.left + 121f * k, rect.top + 122f * k)
+        cover(canvas, art, 20f)
+        val x = if (big) art.right + 28f else rect.left + 29f * k
+        val width = if (big) rect.right - x - 30f else rect.width() - 43f
+        val y = if (big) rect.top + 134f else rect.top + 159f * k
         if (playing == null) {
-            label(canvas, "Not Playing", 413f, 278f, 26f, -1, 600)
+            label(canvas, "Not Playing", x, y + 15f * k, 26f * k, -1, 600)
         } else {
-            label(canvas, fit(playing.title, 26f, 236f), 413f, 263f, 26f, -1, 650)
-            label(canvas, fit(playing.artist, 25f, 236f), 413f, 294f, 25f, 0xA0FFFFFF.toInt())
+            label(canvas, fit(playing.title, 26f * k, width), x, y, 26f * k, -1, 650)
+            label(canvas, fit(playing.artist, 25f * k, width), x, y + 31f * k, 25f * k, 0xA0FFFFFF.toInt())
         }
     }
 
@@ -1153,48 +1596,52 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             canvas.scale(narrow, long, rect.centerX(), pivot)
             world.preScale(narrow, long, rect.centerX(), pivot)
         }
-        val radius = min(rect.width(), rect.height()) / 2
         val on = item.id in state
-        when {
-            item.title.isNotEmpty() -> {
-                glass(canvas, rect, radius, 0x34)
-                val cx = rect.left + 62f
-                paint.color = if (on) fillColor(item.id) else 0x30FFFFFF
-                canvas.drawCircle(cx, rect.centerY(), 40f, paint)
-                Icons.draw(canvas, iconFor(item, on), cx, rect.centerY(), item.iconSize,
-                    if (on) tint(item.id, false) else -1)
-                label(canvas, fit(item.title, 24f, rect.width() - 127f), rect.left + 114f, rect.centerY() + 8f, 24f, -1, 600)
-            }
-            item.id == "prev" || item.id == "next" || item.id == "play" -> {
+        val size = item.iconSize * style.part(Style.ICON)
+        val glyph = if (on) tint(item.id, small) else -1
+        when (item.form) {
+            Form.BARE -> {
                 val icon = if (item.id == "play" && media?.playing == true) "pause" else item.icon
-                Icons.draw(canvas, icon, rect.centerX(), rect.centerY(), item.iconSize, -1)
+                Icons.draw(canvas, icon, rect.centerX(), rect.centerY(), size, -1)
             }
-            item.id == "focus" -> {
-                glass(canvas, rect, radius, 0x34)
-                paint.color = if (on) -1 else 0x30FFFFFF
-                val cx = rect.left + 61f
+            Form.PILL -> {
+                glass(canvas, rect, round(rect), 0x34)
+                val cx = rect.left + 62f
                 val cy = rect.centerY()
-                canvas.drawCircle(cx, cy, 37f, paint)
-                Icons.draw(canvas, "moon", cx, cy, 46f, if (on) 0xFF5E5CE6.toInt() else -1)
-                label(canvas, "Focus", rect.left + 115f, cy + 9f, 26f, -1, 600)
-                Icons.draw(canvas, "updown", rect.left + 206f, cy, 30f, 0xA0FFFFFF.toInt())
+                paint.shader = null
+                paint.style = Paint.Style.FILL
+                paint.color = if (on) fillColor(item.id) else 0x30FFFFFF
+                canvas.drawCircle(cx, cy, 40f, paint)
+                if (item.id.startsWith(Grid.APP)) symbol(canvas, item.id, cx, cy, 52f, -1)
+                else symbol(canvas, iconFor(item, on), cx, cy, 46f * style.part(Style.ICON), if (on) tint(item.id, false) else -1)
+                label(canvas, fit(item.title.ifEmpty { name(item.id) }, 24f, rect.width() - 127f),
+                    rect.left + 114f, cy + 8f, 24f, -1, 600)
             }
-            slider(item) -> level(canvas, item, radius)
-            else -> {
-                if (on) {
-                    paint.shader = null
-                    paint.style = Paint.Style.FILL
-                    paint.color = fillColor(item.id)
-                    canvas.drawCircle(rect.centerX(), rect.centerY(), radius, paint)
-                } else {
-                    glass(canvas, rect, radius, 0x3A)
-                }
-                Icons.draw(canvas, iconFor(item, on), rect.centerX(), rect.centerY(), item.iconSize,
-                    if (on) tint(item.id, small) else -1)
+            Form.CARD -> {
+                if (on) fill(canvas, rect, round(rect, 60f), fillColor(item.id))
+                else glass(canvas, rect, round(rect, 60f), 0x3A)
+                if (item.id.startsWith(Grid.APP)) symbol(canvas, item.id, rect.centerX(), rect.centerY() - 24f, 116f, -1)
+                else symbol(canvas, iconFor(item, on), rect.centerX(), rect.centerY() - 24f, size, glyph)
+                label(canvas, fit(name(item.id), 27f, rect.width() - 30f), rect.centerX(), rect.bottom - 34f, 27f,
+                    glyph, 600, Paint.Align.CENTER)
+            }
+            Form.SLIDER -> level(canvas, item, round(rect, min(62f, rect.width() / 2)))
+            Form.CIRCLE -> {
+                val radius = round(rect)
+                if (on) fill(canvas, rect, radius, fillColor(item.id)) else glass(canvas, rect, radius, 0x3A)
+                if (item.id.startsWith(Grid.APP)) symbol(canvas, item.id, rect.centerX(), rect.centerY(), rect.width() * 0.56f, -1)
+                else symbol(canvas, iconFor(item, on), rect.centerX(), rect.centerY(), size, glyph)
             }
         }
         canvas.restoreToCount(save)
         world.set(before)
+    }
+
+    private fun fill(canvas: Canvas, rect: RectF, radius: Float, color: Int) {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        canvas.drawRoundRect(rect, radius, radius, paint)
     }
 
     private fun iconFor(item: Item, on: Boolean) = when {
@@ -1205,19 +1652,23 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         else -> item.icon
     }
 
+    private val accent = Style.accents.getOrElse(PanelService.prefs(context).getInt("accent", 0)) { Style.accents[0] }.second
+
     /** Цвет включённого кружка: авиарежим оранжевый, Wi-Fi синий, данные зелёные, остальное белое. */
-    private fun fillColor(id: String) = when (id) {
+    private fun fillColor(id: String) = if (accent != 0) accent else when (id) {
         "plane" -> 0xFFFFAA38.toInt()
         "wifi" -> 0xFF0A84FF.toInt()
         "cell" -> 0xFF34C759.toInt()
         else -> 0xFAFFFFFF.toInt()
     }
 
-    private fun tint(id: String, small: Boolean) = when (id) {
+    private fun tint(id: String, small: Boolean) = if (accent != 0) -1 else when (id) {
         "plane", "wifi", "cell" -> -1
         "rotation" -> 0xFFFF8A8F.toInt()
         "record" -> 0xFFFF3B30.toInt()
         "battery" -> 0xFFE6A800.toInt()
+        "focus" -> 0xFF5E5CE6.toInt()
+        "night" -> 0xFFFF8A00.toInt()
         "bluetooth" -> if (small) 0xFF333338.toInt() else 0xFF0A84FF.toInt()
         else -> 0xFF111114.toInt()
     }
@@ -1233,14 +1684,14 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         canvas.clipPath(clip)
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = 0xFAFFFFFF.toInt()
+        paint.color = if (accent != 0) accent else 0xFAFFFFFF.toInt()
         val edge = rect.bottom - rect.height() * value
         canvas.drawRect(rect.left, edge, rect.right, rect.bottom, paint)
         canvas.restoreToCount(inner)
         val y = rect.bottom - 63f
         val icon = if (volumeSlider && value == 0f) "muted" else item.icon
         val color = when {
-            edge >= y -> -1
+            edge >= y || accent != 0 -> -1
             volumeSlider -> 0xFF00C3E6.toInt()
             else -> 0xFFFFD60A.toInt()
         }

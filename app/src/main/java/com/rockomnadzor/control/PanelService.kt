@@ -1,6 +1,5 @@
 package com.rockomnadzor.control
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,10 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.ServiceInfo
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -21,19 +17,19 @@ import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import java.io.File
 import kotlin.concurrent.thread
-import kotlin.math.abs
 
 /** Держит ручку у края экрана и показывает панель поверх приложений. */
 class PanelService : Service() {
     private lateinit var windows: WindowManager
     private var panel: PanelView? = null
-    private var handle: View? = null
+    private var handle: Handle? = null
+    private var editor: View? = null
+    /** Насколько вытянута панель, пока палец ведёт её с полоски; null — палец отпущен. */
+    private var pulled: Float? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,22 +58,23 @@ class PanelService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        showHandle()
+        // во время жеста окно полоски не пересоздаём
+        if (pulled == null) showHandle()
         // сервис Shizuku поднимаем заранее, чтобы первое открытие не ждало
         if (Shell.granted()) Shell.run(this, "true")
         if (intent?.action == OPEN) open()
+        if (intent?.action == EDIT) editHandle()
         return START_STICKY
     }
 
-    private fun showHandle() {
-        handle?.let { windows.removeView(it); handle = null }
-        val prefs = prefs(this)
-        if (!prefs.getBoolean("handle", true)) return
-        val d = resources.displayMetrics.density
-        val side = side(this)
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    /** Окно полоски у своего края на сохранённом месте. */
+    private fun handleParams(style: Style, side: Int): WindowManager.LayoutParams {
         val flat = side == TOP || side == BOTTOM
-        val long = (130 * d).toInt()
-        val thin = (30 * d).toInt()
+        val screen = if (flat) resources.displayMetrics.widthPixels else resources.displayMetrics.heightPixels
+        val long = minOf(dp(style.number(Style.LENGTH) + 26), screen)
+        val thin = dp(maxOf(30, style.number(Style.THICK) + 20))
         val params = WindowManager.LayoutParams(
             if (flat) long else thin, if (flat) thin else long, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -89,23 +86,95 @@ class PanelService : Service() {
             TOP -> Gravity.TOP or Gravity.LEFT
             else -> Gravity.BOTTOM or Gravity.LEFT
         }
-        // вдоль края ручку можно двигать; после поворота она не должна уехать за экран
-        val room = ((if (flat) resources.displayMetrics.widthPixels else resources.displayMetrics.heightPixels) - long)
-            .coerceAtLeast(0)
-        val key = if (flat) "x" else "y"
-        val offset = prefs.getInt(key, if (flat) room / 2 else (90 * d).toInt()).coerceIn(0, room)
+        // после поворота полоска не должна уехать за экран
+        val offset = Geometry.offset(position(this, side), screen, long)
         if (flat) params.x = offset else params.y = offset
-        val view = Handle(this, side, { open() }) { view, delta, done ->
-            // долгое нажатие и перетаскивание двигают ручку вдоль края
-            if (flat) params.x = (params.x + delta).coerceIn(0, room)
-            else params.y = (params.y + delta).coerceIn(0, room)
-            windows.updateViewLayout(view, params)
-            if (done) prefs.edit().putInt(key, if (flat) params.x else params.y).apply()
-        }
+        return params
+    }
+
+    private fun removeHandle() {
+        handle?.let { windows.removeView(it) }
+        handle = null
+    }
+
+    private fun showHandle() {
+        removeHandle()
+        val prefs = prefs(this)
+        if (!prefs.getBoolean("handle", true) || editor != null) return
+        val style = Style(this)
+        val side = side(this)
+        val params = handleParams(style, side)
+        var floating = false
+        val view = Handle(this, side, style, object : Handle.Events {
+            override fun tap() = open()
+            override fun pullStart() {
+                pulled = 0f
+                open(true)
+            }
+
+            override fun pull(fraction: Float) {
+                pulled = fraction
+                panel?.follow(fraction)
+            }
+
+            override fun pullEnd(open: Boolean) {
+                pulled = null
+                if (panel != null) {
+                    panel?.settle(open)
+                } else if (!open) {
+                    // панель ещё не появилась и уже не нужна
+                    pending = false
+                    ui.removeCallbacks(withoutGlass)
+                    handle?.hidden = false
+                }
+            }
+
+            override fun move(x: Float, y: Float) {
+                val view = handle ?: return
+                if (!floating) {
+                    floating = true
+                    params.gravity = Gravity.TOP or Gravity.LEFT
+                }
+                params.x = x.toInt() - params.width / 2
+                params.y = y.toInt() - params.height / 2
+                windows.updateViewLayout(view, params)
+            }
+
+            override fun drop(x: Float, y: Float) {
+                val width = resources.displayMetrics.widthPixels.toFloat()
+                val height = resources.displayMetrics.heightPixels.toFloat()
+                val edge = Geometry.edge(x, y, width, height)
+                val along = if (edge == TOP || edge == BOTTOM) x / width else y / height
+                prefs.edit().putInt("side", edge).putFloat("hpos", along.coerceIn(0f, 1f)).apply()
+                // окно пересоздаём после того, как касание закончилось
+                ui.post { showHandle() }
+            }
+
+            override fun edit() {
+                ui.post { editHandle() }
+            }
+        })
         windows.addView(view, params)
         handle = view
-        // служба могла перезапустить ручку, пока панель открыта
-        if (panel != null) view.visibility = View.GONE
+        // служба могла перезапустить полоску, пока панель открыта
+        view.hidden = panel != null
+    }
+
+    private fun editHandle() {
+        if (editor != null) return
+        hide()
+        removeHandle()
+        val view = HandleEditor(this, Style(this)) {
+            editor?.let { windows.removeView(it) }
+            editor = null
+            showHandle()
+        }
+        windows.addView(view, WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT,
+        ))
+        editor = view
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -118,10 +187,13 @@ class PanelService : Service() {
     private val withoutGlass = Runnable { attach(null) }
 
     /** Сначала снимок экрана через Shizuku, потом панель: так она сама в него не попадает. */
-    private fun open() {
+    private fun open(pulling: Boolean = false) {
         Log.i("iosctl", "open panel, already=${panel != null}")
         if (panel != null || pending) return
         pending = true
+        if (!pulling) pulled = null
+        // полоска не должна попасть на снимок
+        handle?.hidden = true
         val folder = getExternalFilesDir(null)
         if (Build.VERSION.SDK_INT < 33 || folder == null || !Shell.granted()) return attach(null)
         val file = File(folder, "screen.raw")
@@ -162,9 +234,10 @@ class PanelService : Service() {
             }
         }
         view.backdrop = glass
+        pulled?.let { view.follow(it) }
         windows.addView(view, params)
         panel = view
-        handle?.visibility = View.GONE
+        handle?.hidden = true
     }
 
     private fun hide() {
@@ -173,124 +246,27 @@ class PanelService : Service() {
         Log.i("iosctl", "hide panel")
         panel?.let { windows.removeView(it) }
         panel = null
-        handle?.visibility = View.VISIBLE
+        handle?.hidden = false
     }
 
     override fun onDestroy() {
         hide()
-        handle?.let { windows.removeView(it) }
-        handle = null
+        removeHandle()
+        editor?.let { windows.removeView(it) }
+        editor = null
         super.onDestroy()
-    }
-
-    /** Полоска у края: нажми или потяни к центру экрана. */
-    @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private class Handle(
-        context: Context,
-        private val side: Int,
-        private val open: () -> Unit,
-        private val move: (View, Int, Boolean) -> Unit,
-    ) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val d = resources.displayMetrics.density
-        private val flat = side == TOP || side == BOTTOM
-        private var startX = 0f
-        private var startY = 0f
-        private var last = 0f
-        private var moving = false
-        private var opened = false
-        private val hold = Runnable {
-            moving = true
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            invalidate()
-        }
-
-        init {
-            contentDescription = "Открыть пункт управления"
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
-            // иначе при управлении жестами свайп от края уходит системе как «Назад»
-            if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(Rect(0, 0, r - l, b - t))
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val thick = (if (moving) 10 else 6) * d
-            val across = if (flat) height else width
-            val length = if (flat) width else height
-            // полоска прижата к своему краю
-            val near = if (side == LEFT || side == TOP) 2 * d else across - thick - 2 * d
-            fun bar(grow: Float, radius: Float) {
-                val from = 13 * d - grow
-                val to = length - 13 * d + grow
-                if (flat) canvas.drawRoundRect(from, near - grow, to, near + thick + grow, radius, radius, paint)
-                else canvas.drawRoundRect(near - grow, from, near + thick + grow, to, radius, radius, paint)
-            }
-            paint.color = 0x55000000
-            bar(d, 5 * d)
-            paint.color = 0xD9FFFFFF.toInt()
-            bar(0f, 4 * d)
-        }
-
-        private fun trigger() {
-            if (opened) return
-            opened = true
-            removeCallbacks(hold)
-            open()
-        }
-
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            val dx = event.rawX - startX
-            val dy = event.rawY - startY
-            // насколько палец ушёл от края к середине экрана
-            val inward = when (side) {
-                LEFT -> dx
-                RIGHT -> -dx
-                TOP -> dy
-                else -> -dy
-            }
-            val along = if (flat) event.rawX else event.rawY
-            if (event.actionMasked != MotionEvent.ACTION_MOVE) Log.i("iosctl", "handle $event".take(120))
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX
-                    startY = event.rawY
-                    last = along
-                    moving = false
-                    opened = false
-                    postDelayed(hold, 450)
-                }
-                MotionEvent.ACTION_MOVE -> if (moving) {
-                    move(this, (along - last).toInt(), false)
-                    last = along
-                } else {
-                    if (abs(dx) > 8 * d || abs(dy) > 8 * d) removeCallbacks(hold)
-                    // открываем сразу, не дожидаясь, пока палец отпустят
-                    if (inward > 10 * d) trigger()
-                }
-                MotionEvent.ACTION_UP -> {
-                    removeCallbacks(hold)
-                    if (moving) move(this, 0, true) else if (abs(dx) < 8 * d && abs(dy) < 8 * d) trigger()
-                    moving = false
-                    invalidate()
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    removeCallbacks(hold)
-                    moving = false
-                    invalidate()
-                }
-            }
-            return true
-        }
     }
 
     companion object {
         const val OPEN = "open"
-        const val LEFT = 0
-        const val RIGHT = 1
-        const val TOP = 2
-        const val BOTTOM = 3
+        const val EDIT = "handle"
+        const val LEFT = Geometry.LEFT
+        const val RIGHT = Geometry.RIGHT
+        const val TOP = Geometry.TOP
+        const val BOTTOM = Geometry.BOTTOM
+        /** Где на краю стоит середина полоски, в долях длины края. */
+        fun position(context: Context, side: Int) =
+            prefs(context).getFloat("hpos", if (side == TOP || side == BOTTOM) 0.5f else 0.18f)
         fun side(context: Context) = prefs(context).let {
             it.getInt("side", if (it.getBoolean("left", false)) LEFT else RIGHT)
         }

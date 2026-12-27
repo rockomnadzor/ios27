@@ -1,6 +1,8 @@
 package com.rockomnadzor.control
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
@@ -17,6 +19,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import rikka.shizuku.Shizuku
@@ -125,6 +128,54 @@ class MainActivity : Activity() {
         if (note.isNotEmpty()) addView(label(note, 13f, gray).apply { setPadding(dp(16), dp(8), dp(16), 0) })
     }
 
+    private var scroll: ScrollView? = null
+
+    private fun restart() {
+        if (Settings.canDrawOverlays(this)) PanelService.start(this)
+    }
+
+    private fun slider(option: Style.Option) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(10), dp(16), dp(6))
+        val prefs = PanelService.prefs(context)
+        val value = prefs.getInt(option.key, option.initial).coerceIn(option.min, option.max)
+        val title = label("${option.title}: $value${option.unit}", 16f, -1)
+        addView(title)
+        addView(SeekBar(context).apply {
+            max = option.max - option.min
+            progress = value - option.min
+            progressTintList = ColorStateList.valueOf(blue)
+            thumbTintList = ColorStateList.valueOf(-1)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, user: Boolean) {
+                    if (!user) return
+                    prefs.edit().putInt(option.key, option.min + progress).apply()
+                    title.text = "${option.title}: ${option.min + progress}${option.unit}"
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) = restart()
+            })
+        }, LinearLayout.LayoutParams(-1, dp(36)))
+    }
+
+    /** Строка выбора: по нажатию перебирает варианты по кругу. */
+    private fun choice(title: String, key: String, options: List<Pair<String, Int>>): View {
+        val prefs = PanelService.prefs(this)
+        val index = prefs.getInt(key, 0).coerceIn(0, options.lastIndex)
+        return row("$title: ${options[index].first}  ›", -1) {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title)
+                .setSingleChoiceItems(options.map { it.first }.toTypedArray(), index) { dialog, chosen ->
+                    prefs.edit().putInt(key, chosen).apply()
+                    dialog.dismiss()
+                    restart()
+                    build()
+                }
+                .show()
+        }
+    }
+
     private fun build() {
         val prefs = PanelService.prefs(this)
         val root = LinearLayout(this).apply {
@@ -164,28 +215,75 @@ class MainActivity : Activity() {
 
         root.section(
             "Как открывать",
-            "Нажми на полоску у края или потяни её к центру экрана. Чтобы передвинуть полоску вдоль края, задержи на ней палец и тяни. " +
+            "Нажми на полоску или потяни её к центру экрана — панель пойдёт за пальцем. " +
+                "Задержи палец и веди, чтобы перенести полоску; задержи и отпусти, чтобы растянуть её. " +
                 "Ещё надёжнее кнопка в системной шторке. " +
-                "Кнопка + или долгое нажатие по пустому месту включает редактирование: элементы можно двигать, убирать и добавлять. " +
-                "Долгое нажатие на плитку открывает её настройки. Свайп вверх или нажатие мимо закрывают панель, свайп вбок или значки справа листают страницы.",
-            toggle("Ручка у края", prefs.getBoolean("handle", true)) {
+                "Кнопка + включает редактирование: элементы можно двигать, растягивать за дугу в углу, убирать и добавлять. " +
+                "Долгое нажатие раскрывает плитку. Свайп вверх или нажатие мимо закрывают панель, свайп вбок или значки справа листают страницы.",
+            toggle("Полоска у края", prefs.getBoolean("handle", true)) {
                 prefs.edit().putBoolean("handle", it).apply()
-                if (Settings.canDrawOverlays(this)) PanelService.start(this)
+                restart()
             },
-            *listOf("слева", "справа", "сверху", "снизу").mapIndexed { side, name ->
-                val chosen = PanelService.side(this) == side
-                row("Полоска $name" + if (chosen) "  ✓" else "", if (chosen) blue else -1) {
-                    prefs.edit().putInt("side", side).apply()
-                    if (Settings.canDrawOverlays(this)) PanelService.start(this)
+            row("Переместить и растянуть полоску", blue) {
+                if (Settings.canDrawOverlays(this)) PanelService.start(this, PanelService.EDIT)
+                else Toast.makeText(this, "Сначала разреши показ поверх приложений", Toast.LENGTH_SHORT).show()
+            },
+            slider(Style.LENGTH), slider(Style.THICK), slider(Style.ALPHA),
+            choice("Цвет полоски", "hcolor", Style.handles.map { it.first to it.second }),
+        )
+
+        root.section(
+            "Готовые стили", "Набор меняет стекло и фон, остальное остаётся как есть.",
+            *Style.presets.map { (name, values) ->
+                row(name, blue) {
+                    val edit = prefs.edit()
+                    Style.glass.forEach { edit.putInt(it.key, values[it] ?: it.initial) }
+                    edit.apply()
                     build()
                 }
             }.toTypedArray(),
         )
+        root.section("Стекло и фон", "", *Style.glass.map { slider(it) }.toTypedArray(),
+            choice("Оттенок фона", "background", Style.backgrounds))
+        root.section("Плитки", "",
+            choice("Цвет включённых", "accent", Style.accents),
+            *Style.shape.map { slider(it) }.toTypedArray())
+        root.section("Анимация", "",
+            *(Style.motion.map { slider(it) } +
+                choice("Панель выезжает", "entrance", Style.entrances.map { it to 0 })).toTypedArray())
+        root.section("Ещё", "", *Style.flags.map { flag ->
+            toggle(flag.title, prefs.getBoolean(flag.key, flag.initial)) {
+                prefs.edit().putBoolean(flag.key, it).apply()
+                restart()
+            }
+        }.toTypedArray())
+        root.section("Сброс", "",
+            row("Вернуть вид по умолчанию", 0xFFFF453A.toInt()) {
+                val edit = prefs.edit()
+                (Style.glass + Style.shape + Style.motion + listOf(Style.LENGTH, Style.THICK, Style.ALPHA))
+                    .forEach { edit.remove(it.key) }
+                Style.flags.forEach { edit.remove(it.key) }
+                listOf("accent", "background", "entrance", "hcolor", "side", "hpos").forEach { edit.remove(it) }
+                edit.remove("left").apply()
+                restart()
+                build()
+            },
+            row("Вернуть расстановку плиток", 0xFFFF453A.toInt()) {
+                prefs.edit().remove("layout").apply()
+                Toast.makeText(this, "Расстановка сброшена", Toast.LENGTH_SHORT).show()
+            },
+        )
 
+        // после перестройки остаёмся на том же месте
+        val height = scroll?.scrollY ?: 0
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             fitsSystemWindows = true
-            addView(ScrollView(context).apply { addView(root) })
+            addView(ScrollView(context).apply {
+                scroll = this
+                addView(root)
+                post { scrollTo(0, height) }
+            })
         })
         window.decorView.setBackgroundColor(0xFF000000.toInt())
         if (Build.VERSION.SDK_INT >= 33 &&

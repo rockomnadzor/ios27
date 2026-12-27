@@ -231,6 +231,29 @@ object Icons {
                 val p = Path().apply { moveTo(-9f, -6f); lineTo(0f, -16f); lineTo(9f, -6f); moveTo(-9f, 6f); lineTo(0f, 16f); lineTo(9f, 6f) }
                 c.drawPath(p, paint)
             }
+            "timer" -> {
+                line(4f); c.drawCircle(0f, 3f, 19f, paint)
+                c.drawLine(0f, 3f, 0f, -8f, paint); c.drawLine(-7f, -23f, 7f, -23f, paint)
+            }
+            "night" -> {
+                line(4f); c.arc(0f, 8f, 12f, 180f, 180f); c.drawLine(-22f, 8f, 22f, 8f, paint)
+                c.drawLine(-13f, 16f, 13f, 16f, paint)
+                c.drawLine(0f, -18f, 0f, -12f, paint); c.drawLine(-19f, -9f, -15f, -5f, paint)
+                c.drawLine(19f, -9f, 15f, -5f, paint)
+            }
+            "memory" -> {
+                line(4f); c.round(-14f, -14f, 14f, 14f, 4f)
+                for (i in -1..1) {
+                    c.drawLine(i * 8f, -22f, i * 8f, -15f, paint); c.drawLine(i * 8f, 15f, i * 8f, 22f, paint)
+                    c.drawLine(-22f, i * 8f, -15f, i * 8f, paint); c.drawLine(15f, i * 8f, 22f, i * 8f, paint)
+                }
+                fill(); c.round(-6f, -6f, 6f, 6f, 2f)
+            }
+            "lock" -> {
+                line(4.5f); c.arc(0f, -7f, 10f, 180f, 180f)
+                c.drawLine(-10f, -7f, -10f, 0f, paint); c.drawLine(10f, -7f, 10f, 0f, paint)
+                fill(); c.round(-17f, -2f, 17f, 22f, 6f)
+            }
             "gear" -> {
                 line(5f); c.drawCircle(0f, 0f, 13f, paint)
                 for (i in 0 until 8) {

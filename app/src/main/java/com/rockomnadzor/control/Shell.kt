@@ -77,7 +77,8 @@ object Shell {
             context,
             "appops set $id SYSTEM_ALERT_WINDOW allow; " +
                 "cmd notification allow_listener $id/$id.MediaListener; " +
-                "pm grant $id android.permission.POST_NOTIFICATIONS",
+                "pm grant $id android.permission.POST_NOTIFICATIONS; " +
+                "pm grant $id android.permission.BLUETOOTH_CONNECT",
         ) { done() }
     }
 }

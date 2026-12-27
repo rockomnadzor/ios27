@@ -12,7 +12,7 @@ import android.graphics.Shader
  * перенесены из библиотеки Glisse (MIT, © 2026 Kelvin Zhang, github.com/0kzh/glisse).
  */
 @TargetApi(33)
-class Lens(private val glass: Glass) {
+class Lens(private val glass: Glass, private val style: Style) {
     private val runtime = RuntimeShader(CODE)
     private val crisp = BitmapShader(glass.sharp, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
     private val frosted = BitmapShader(glass.soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -38,12 +38,13 @@ class Lens(private val glass: Glass) {
         runtime.setFloatUniform("origin", box.left, box.top)
         runtime.setFloatUniform("size", box.width(), box.height())
         runtime.setFloatUniform("radius", radius)
-        runtime.setFloatUniform("depth", minOf(minOf(box.width(), box.height()) * 0.42f, 30f * px))
+        runtime.setFloatUniform("depth", maxOf(1f, minOf(minOf(box.width(), box.height()) * 0.42f, 30f * px)))
         runtime.setFloatUniform("px", px)
-        runtime.setFloatUniform("frost", 0.6f)
-        // чуть светлее затемнённого фона вокруг
-        runtime.setFloatUniform("shade", 0.34f)
-        runtime.setFloatUniform("lift", 0.17f)
+        runtime.setFloatUniform("frost", style.part(Style.FROST))
+        runtime.setFloatUniform("shade", style.part(Style.SHADE))
+        runtime.setFloatUniform("lift", style.part(Style.LIFT))
+        runtime.setFloatUniform("refraction", style.part(Style.REFRACT))
+        runtime.setFloatUniform("glare", style.part(Style.GLARE))
         return runtime
     }
 
@@ -59,6 +60,8 @@ class Lens(private val glass: Glass) {
             uniform float frost;
             uniform float shade;
             uniform float lift;
+            uniform float refraction;
+            uniform float glare;
 
             float sdf(float2 p) {
                 float2 q = abs(p) - size * 0.5 + radius;
@@ -90,7 +93,7 @@ class Lens(private val glass: Glass) {
                 n = n / max(length(n), 0.001);
                 float inside = max(-dist, 0.0);
                 float shift = inside < depth ? bend(inside / depth) * depth * 1.5 : 0.0;
-                float2 pull = -n * shift;
+                float2 pull = -n * shift * refraction;
                 // красный гнётся чуть сильнее синего
                 float3 clear = float3(crisp.eval(p + pull * 1.07).r, crisp.eval(p + pull).g,
                                       crisp.eval(p + pull * 0.93).b);
@@ -108,8 +111,8 @@ class Lens(private val glass: Glass) {
                 float back = pow(max(-light, 0.0), 3.0);
                 float d = inside / px;
                 float band = exp(-pow((d - 0.35) / 0.45, 2.0)) + 0.35 * exp(-pow((d - 1.4) / 0.5, 2.0));
-                col += band * (0.16 + 0.7 * glint + 0.42 * back);
-                col += (1.0 - smoothstep(0.0, depth, inside)) * (glint + back * 0.5) * 0.1;
+                col += band * (0.16 + 0.7 * glint + 0.42 * back) * glare;
+                col += (1.0 - smoothstep(0.0, depth, inside)) * (glint + back * 0.5) * 0.1 * glare;
                 return half4(half3(clamp(col, 0.0, 1.0)), 1.0);
             }
         """
