@@ -1,6 +1,7 @@
 package com.rockomnadzor.island
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Typeface
@@ -86,6 +87,8 @@ class MainActivity : Activity() {
                 Hub.alert?.invoke(Hub.Alert(Hub.Kind.CHARGE, "Зарядка", value = 72))
             },
         )
+        section("Сброс")
+        card(row("Вернуть настройки по умолчанию", "Что показывать, положение и размер острова", null) { askReset() })
         root.addView(text("Нажатие открывает приложение, долгое нажатие разворачивает, смахивание вбок убирает. " +
             "В горизонтальном режиме остров прячется.", 13f, GRAY, 500).apply { setPadding(dp(16), dp(16), dp(16), 0) })
 
@@ -94,6 +97,18 @@ class MainActivity : Activity() {
             fitsSystemWindows = true
             addView(root)
         })
+    }
+
+    private fun askReset() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Сбросить настройки?")
+            .setMessage("Все переключатели и ползунки вернутся к значениям по умолчанию. Разрешения останутся.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сбросить") { _, _ ->
+                prefs.reset()
+                build()
+            }
+            .show()
     }
 
     private fun text(s: String, size: Float, color: Int, weight: Int) = TextView(this).apply {

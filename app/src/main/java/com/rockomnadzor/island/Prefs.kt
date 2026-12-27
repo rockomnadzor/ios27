@@ -10,4 +10,7 @@ class Prefs(context: Context) {
 
     fun set(key: String, value: Boolean) = store.edit().putBoolean(key, value).apply()
     fun set(key: String, value: Int) = store.edit().putInt(key, value).apply()
+
+    // ключи удаляются по одному: так остров узнаёт о сбросе на любой версии Android
+    fun reset() = store.edit().apply { store.all.keys.forEach { remove(it) } }.apply()
 }
