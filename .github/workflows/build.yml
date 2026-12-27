@@ -1,8 +1,8 @@
-name: Build island
+name: Build volume
 
 on:
   push:
-    branches: [island]
+    branches: [volume]
 
 permissions:
   contents: write
@@ -27,11 +27,11 @@ jobs:
       - name: Publish result branch
         if: always()
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk out/island.apk || true
+          cp app/build/outputs/apk/debug/app-debug.apk out/volume.apk || true
           cd out
-          git init -q -b build-island
+          git init -q -b build-volume
           git config user.name github-actions
           git config user.email actions@github.com
           git add -A
           git commit -qm "Build ${GITHUB_RUN_NUMBER}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" build-island
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" build-volume

@@ -4,14 +4,14 @@ plugins {
 }
 
 android {
-    namespace = "com.rockomnadzor.island"
+    namespace = "com.rockomnadzor.volume"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.rockomnadzor.island"
+        applicationId = "com.rockomnadzor.volume"
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "1.1"
+        versionName = "1.0"
     }
     signingConfigs {
         getByName("debug") {

@@ -1,4 +1,4 @@
-package com.rockomnadzor.island
+package com.rockomnadzor.volume
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -38,59 +38,35 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(24), dp(16), dp(32))
         }
-        root.addView(text("Динамический остров", 30f, -1, 700).apply { setPadding(dp(4), dp(8), 0, 0) })
+        root.addView(text("Громкость", 30f, -1, 700).apply { setPadding(dp(4), dp(8), 0, 0) })
 
-        val access = granted(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, IslandService::class.java)
-        val notify = granted("enabled_notification_listeners", Listener::class.java)
+        val access = granted(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, VolumeService::class.java)
         section("Разрешения")
-        card(
-            row("Показ поверх строки состояния", if (access) "Включено" else "Нажми и включи «Динамический остров»", access) {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            },
-            row("Музыка и уведомления", if (notify) "Включено" else "Нажми и разреши доступ", notify) {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            },
-        )
-        if (!access || !notify) {
+        card(row("Заменить системную громкость", if (access) "Включено" else "Нажми и включи «Громкость iOS»", access) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        if (!access) {
             card(row("Пишет «Настройка ограничена»?",
                 "Открой сведения о приложении, меню ⋮ → «Разрешить ограниченные настройки»", null) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             })
         }
 
-        section("Что показывать")
+        section("Ползунок")
         card(
-            toggle("music", "Музыка"),
-            toggle("notes", "Уведомления"),
-            toggle("live", "Таймер и звонок"),
-            toggle("charge", "Зарядка"),
-            toggle("ringer", "Беззвучный режим"),
-            toggle("torch", "Фонарик"),
-            toggle("idle", "Остров, когда ничего не происходит"),
-            toggle("private", "Скрывать текст на экране блокировки"),
+            toggle("left", "Слева, как на айфоне", false),
+            toggle("camera", "Не трогать кнопки, когда открыта камера", true),
+            slider("y", "Положение сверху вниз", 0, 60, 18),
+            slider("length", "Длина", 120, 280, 180),
+        )
+        card(
+            row("Показать ползунок", "Нужно включённое разрешение", null) { VolumeService.instance?.show() },
         )
 
-        section("Подгонка под камеру")
-        card(
-            slider("y", "Выше — ниже", -20, 40, 0),
-            slider("x", "Левее — правее", -160, 160, 0),
-            slider("width", "Ширина", 60, 220, 112),
-            slider("height", "Высота", 22, 48, 33),
-        )
-
-        section("Проверка")
-        card(
-            row("Показать уведомление", "Нужны оба разрешения", null) {
-                Hub.alert?.invoke(Hub.Alert(Hub.Kind.NOTE, "Проверка", "Подержи палец, чтобы развернуть остров"))
-            },
-            row("Показать зарядку", "Анимация подключения", null) {
-                Hub.alert?.invoke(Hub.Alert(Hub.Kind.CHARGE, "Зарядка", value = 72))
-            },
-        )
         section("Сброс")
-        card(row("Вернуть настройки по умолчанию", "Что показывать, положение и размер острова", null) { askReset() })
-        root.addView(text("Нажатие открывает приложение, долгое нажатие разворачивает, смахивание вбок убирает. " +
-            "В горизонтальном режиме остров прячется.", 13f, GRAY, 500).apply { setPadding(dp(16), dp(16), dp(16), 0) })
+        card(row("Вернуть настройки по умолчанию", "Сторона, положение, длина и камера", null) { askReset() })
+        root.addView(text("Потяни ползунок, чтобы изменить громкость. Долгое нажатие открывает медиа, звонок и будильник.",
+            13f, GRAY, 500).apply { setPadding(dp(16), dp(16), dp(16), 0) })
 
         setContentView(ScrollView(this).apply {
             setBackgroundColor(0xFF000000.toInt())
@@ -102,7 +78,7 @@ class MainActivity : Activity() {
     private fun askReset() {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Сбросить настройки?")
-            .setMessage("Все переключатели и ползунки вернутся к значениям по умолчанию. Разрешения останутся.")
+            .setMessage("Переключатели и ползунки вернутся к значениям по умолчанию. Разрешение останется.")
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Сбросить") { _, _ ->
                 prefs.reset()
@@ -140,11 +116,11 @@ class MainActivity : Activity() {
         setOnClickListener { click() }
     }
 
-    private fun toggle(key: String, title: String) = LinearLayout(this).apply {
+    private fun toggle(key: String, title: String, fallback: Boolean) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(16), dp(2), 0, dp(2))
         addView(text(title, 17f, -1, 500), LinearLayout.LayoutParams(0, -2, 1f))
-        addView(GlassSwitch(context, prefs.flag(key), true) { prefs.set(key, it) })
+        addView(GlassSwitch(context, prefs.store.getBoolean(key, fallback), true) { prefs.set(key, it) })
     }
 
     private fun slider(key: String, title: String, from: Int, to: Int, fallback: Int) = LinearLayout(this).apply {
