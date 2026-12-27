@@ -15,6 +15,8 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
@@ -23,6 +25,8 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import java.io.File
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /** Держит ручку у края экрана и показывает панель поверх приложений. */
@@ -59,6 +63,8 @@ class PanelService : Service() {
             return START_NOT_STICKY
         }
         showHandle()
+        // сервис Shizuku поднимаем заранее, чтобы первое открытие не ждало
+        if (Shell.granted()) Shell.run(this, "true")
         if (intent?.action == OPEN) open()
         return START_STICKY
     }
@@ -95,9 +101,34 @@ class PanelService : Service() {
         if (Settings.canDrawOverlays(this)) showHandle()
     }
 
+    private val ui = Handler(Looper.getMainLooper())
+    private var pending = false
+    private val withoutGlass = Runnable { attach(null) }
+
+    /** Сначала снимок экрана через Shizuku, потом панель: так она сама в него не попадает. */
     private fun open() {
         Log.i("iosctl", "open panel, already=${panel != null}")
-        if (panel != null) return
+        if (panel != null || pending) return
+        pending = true
+        val folder = getExternalFilesDir(null)
+        if (Build.VERSION.SDK_INT < 33 || folder == null || !Shell.granted()) return attach(null)
+        val file = File(folder, "screen.raw")
+        file.delete()
+        ui.postDelayed(withoutGlass, 700)
+        Shell.run(this, "screencap ${file.absolutePath}") {
+            thread {
+                val glass = runCatching { Glass.read(file) }.getOrNull()
+                file.delete()
+                ui.post { attach(glass) }
+            }
+        }
+    }
+
+    private fun attach(glass: Glass?) {
+        // опоздавший снимок уже не нужен
+        if (!pending) return
+        pending = false
+        ui.removeCallbacks(withoutGlass)
         val view = PanelView(this) { hide() }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -111,18 +142,22 @@ class PanelService : Service() {
         }
         if (Build.VERSION.SDK_INT >= 31) {
             params.fitInsetsTypes = 0
-            if (windows.isCrossWindowBlurEnabled) {
+            // со своим снимком системное размытие не нужно
+            if (glass == null && windows.isCrossWindowBlurEnabled) {
                 params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
                 params.blurBehindRadius = 90
                 view.blurred = true
             }
         }
+        view.backdrop = glass
         windows.addView(view, params)
         panel = view
         handle?.visibility = View.GONE
     }
 
     private fun hide() {
+        pending = false
+        ui.removeCallbacks(withoutGlass)
         Log.i("iosctl", "hide panel")
         panel?.let { windows.removeView(it) }
         panel = null

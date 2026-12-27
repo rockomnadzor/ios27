@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -593,7 +594,19 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     override fun onDraw(canvas: Canvas) {
         advance()
         val shown = appear.coerceIn(0f, 1f)
-        canvas.drawColor((((if (blurred) 0x55 else 0xE6) * shown).toInt() shl 24) or 0x2A2624)
+        // после поворота старый снимок не подходит
+        val image = backdrop?.takeIf { (it.width > it.height) == (width > height) }
+        if (image != null) {
+            paint.reset()
+            paint.isAntiAlias = true
+            paint.isFilterBitmap = true
+            paint.alpha = (255 * shown).toInt()
+            screen.set(0f, 0f, image.width.toFloat(), image.height.toFloat())
+            canvas.drawBitmap(image.soft, null, screen, paint)
+            paint.alpha = 255
+        }
+        val dim = if (image != null) 0x80 else if (blurred) 0x55 else 0xE6
+        canvas.drawColor(((dim * shown).toInt() shl 24) or 0x2A2624)
         val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * shown).toInt())
         status(canvas)
         canvas.translate(left0, top0)
@@ -601,17 +614,23 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         // плитки «собираются» из чуть увеличенного состояния
         val zoom = 1f + (1f - appear) * 0.12f
         canvas.scale(zoom, zoom, span / 2, if (wide) 400f else 520f)
+        world.setTranslate(left0, top0)
+        world.preScale(scale, scale)
+        world.preScale(zoom, zoom, span / 2, if (wide) 400f else 520f)
 
         for (number in 0..pages.lastIndex) {
             val distance = number - position
             if (abs(distance) >= 0.98f) continue
             val save = canvas.saveLayerAlpha(-80f, -300f, span + 84f, 1700f, (255 * (1 - abs(distance))).toInt())
             canvas.translate(0f, distance * 900f)
+            val outer = Matrix(world)
+            world.preTranslate(0f, distance * 900f)
             cardsOf(number).forEach { glass(canvas, it, 60f, 0x3A) }
             if (number == 0) media(canvas)
             if (number == 1) player(canvas)
             items.forEach { if (it.page == number) draw(canvas, it) }
             canvas.restoreToCount(save)
+            world.set(outer)
         }
         pages.forEachIndexed { number, item ->
             Icons.draw(canvas, item.icon, item.box.centerX(), item.box.centerY(),
@@ -621,6 +640,19 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     var blurred = false
+
+    /** Снимок того, что было под панелью. Без него остаётся простое полупрозрачное стекло. */
+    var backdrop: Glass? = null
+        set(value) {
+            field = value
+            lens = if (value != null && android.os.Build.VERSION.SDK_INT >= 33) {
+                runCatching { Lens(value) }.getOrNull()
+            } else null
+        }
+    private var lens: Lens? = null
+    /** Повторяет преобразования холста: шейдеру нужно знать, где на экране лежит плитка. */
+    private val world = Matrix()
+    private val screen = RectF()
 
     private fun label(canvas: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, weight: Int = 500,
         align: Paint.Align = Paint.Align.LEFT) {
@@ -674,6 +706,16 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private fun glass(canvas: Canvas, rect: RectF, radius: Float, alpha: Int) {
         paint.shader = null
         paint.style = Paint.Style.FILL
+        val liquid = lens
+        if (liquid != null && canvas.isHardwareAccelerated && android.os.Build.VERSION.SDK_INT >= 33 &&
+            (backdrop!!.width > backdrop!!.height) == (width > height)
+        ) {
+            paint.color = -1
+            paint.shader = liquid.shader(rect, radius, world, resources.displayMetrics.density / scale)
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.shader = null
+            return
+        }
         paint.color = (alpha shl 24) or 0xFFFFFF
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.style = Paint.Style.STROKE
@@ -744,6 +786,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         // крупные плитки под пальцем растут, мелкие кружки проседают
         val s = 1f + press * if (small) -0.1f else 0.07f
         canvas.scale(s, s, rect.centerX(), rect.centerY())
+        val before = Matrix(world)
+        world.preScale(s, s, rect.centerX(), rect.centerY())
         val radius = min(rect.width(), rect.height()) / 2
         val on = item.id in state
         when {
@@ -783,6 +827,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             }
         }
         canvas.restoreToCount(save)
+        world.set(before)
     }
 
     private fun iconFor(item: Item, on: Boolean) = when {
