@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "1.5"
+        versionName = "1.6"
     }
     signingConfigs {
         getByName("debug") {
@@ -32,4 +32,8 @@ android {
 dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }

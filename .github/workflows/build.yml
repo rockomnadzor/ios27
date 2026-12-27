@@ -23,7 +23,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p out
-          gradle assembleDebug --stacktrace 2>&1 | tee out/build.log
+          gradle testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee out/build.log
       - name: Download Shizuku for the emulator test
         if: false
         continue-on-error: true

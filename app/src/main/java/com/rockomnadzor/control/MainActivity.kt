@@ -164,17 +164,22 @@ class MainActivity : Activity() {
 
         root.section(
             "Как открывать",
-            "Нажми на полоску у края или потяни её к центру экрана. Чтобы передвинуть полоску выше или ниже, задержи на ней палец и тяни. " +
+            "Нажми на полоску у края или потяни её к центру экрана. Чтобы передвинуть полоску вдоль края, задержи на ней палец и тяни. " +
                 "Ещё надёжнее кнопка в системной шторке. " +
+                "Кнопка + или долгое нажатие по пустому месту включает редактирование: элементы можно двигать, убирать и добавлять. " +
                 "Долгое нажатие на плитку открывает её настройки. Значки справа или свайп листают страницы, свайп вверх от нижнего края или нажатие мимо закрывают панель.",
             toggle("Ручка у края", prefs.getBoolean("handle", true)) {
                 prefs.edit().putBoolean("handle", it).apply()
                 if (Settings.canDrawOverlays(this)) PanelService.start(this)
             },
-            toggle("Ручка слева", prefs.getBoolean("left", false)) {
-                prefs.edit().putBoolean("left", it).apply()
-                if (Settings.canDrawOverlays(this)) PanelService.start(this)
-            },
+            *listOf("слева", "справа", "сверху", "снизу").mapIndexed { side, name ->
+                val chosen = PanelService.side(this) == side
+                row("Полоска $name" + if (chosen) "  ✓" else "", if (chosen) blue else -1) {
+                    prefs.edit().putInt("side", side).apply()
+                    if (Settings.canDrawOverlays(this)) PanelService.start(this)
+                    build()
+                }
+            }.toTypedArray(),
         )
 
         setContentView(FrameLayout(this).apply {

@@ -74,21 +74,33 @@ class PanelService : Service() {
         val prefs = prefs(this)
         if (!prefs.getBoolean("handle", true)) return
         val d = resources.displayMetrics.density
-        val left = prefs.getBoolean("left", false)
+        val side = side(this)
+        val flat = side == TOP || side == BOTTOM
+        val long = (130 * d).toInt()
+        val thin = (30 * d).toInt()
         val params = WindowManager.LayoutParams(
-            (30 * d).toInt(), (130 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (flat) long else thin, if (flat) thin else long, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         )
-        params.gravity = Gravity.TOP or if (left) Gravity.START else Gravity.END
-        // в горизонтальном режиме экран ниже, ручка не должна уехать за край
-        val lowest = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0)
-        params.y = prefs.getInt("y", (90 * d).toInt()).coerceIn(0, lowest)
-        val view = Handle(this, left, { open() }) { view, dy, done ->
-            // долгое нажатие и перетаскивание меняют высоту ручки
-            params.y = (params.y + dy).coerceIn(0, resources.displayMetrics.heightPixels - params.height)
+        params.gravity = when (side) {
+            LEFT -> Gravity.TOP or Gravity.LEFT
+            RIGHT -> Gravity.TOP or Gravity.RIGHT
+            TOP -> Gravity.TOP or Gravity.LEFT
+            else -> Gravity.BOTTOM or Gravity.LEFT
+        }
+        // вдоль края ручку можно двигать; после поворота она не должна уехать за экран
+        val room = ((if (flat) resources.displayMetrics.widthPixels else resources.displayMetrics.heightPixels) - long)
+            .coerceAtLeast(0)
+        val key = if (flat) "x" else "y"
+        val offset = prefs.getInt(key, if (flat) room / 2 else (90 * d).toInt()).coerceIn(0, room)
+        if (flat) params.x = offset else params.y = offset
+        val view = Handle(this, side, { open() }) { view, delta, done ->
+            // долгое нажатие и перетаскивание двигают ручку вдоль края
+            if (flat) params.x = (params.x + delta).coerceIn(0, room)
+            else params.y = (params.y + delta).coerceIn(0, room)
             windows.updateViewLayout(view, params)
-            if (done) prefs.edit().putInt("y", params.y).apply()
+            if (done) prefs.edit().putInt(key, if (flat) params.x else params.y).apply()
         }
         windows.addView(view, params)
         handle = view
@@ -175,15 +187,16 @@ class PanelService : Service() {
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
     private class Handle(
         context: Context,
-        private val left: Boolean,
+        private val side: Int,
         private val open: () -> Unit,
         private val move: (View, Int, Boolean) -> Unit,
     ) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val d = resources.displayMetrics.density
+        private val flat = side == TOP || side == BOTTOM
         private var startX = 0f
         private var startY = 0f
-        private var lastY = 0f
+        private var last = 0f
         private var moving = false
         private var opened = false
         private val hold = Runnable {
@@ -203,12 +216,21 @@ class PanelService : Service() {
         }
 
         override fun onDraw(canvas: Canvas) {
-            val wide = if (moving) 10 else 6
-            val x = if (left) 2 * d else width - (wide + 2) * d
+            val thick = (if (moving) 10 else 6) * d
+            val across = if (flat) height else width
+            val length = if (flat) width else height
+            // полоска прижата к своему краю
+            val near = if (side == LEFT || side == TOP) 2 * d else across - thick - 2 * d
+            fun bar(grow: Float, radius: Float) {
+                val from = 13 * d - grow
+                val to = length - 13 * d + grow
+                if (flat) canvas.drawRoundRect(from, near - grow, to, near + thick + grow, radius, radius, paint)
+                else canvas.drawRoundRect(near - grow, from, near + thick + grow, to, radius, radius, paint)
+            }
             paint.color = 0x55000000
-            canvas.drawRoundRect(x - d, 12 * d, x + (wide + 1) * d, height - 12 * d, 5 * d, 5 * d, paint)
+            bar(d, 5 * d)
             paint.color = 0xD9FFFFFF.toInt()
-            canvas.drawRoundRect(x, 13 * d, x + wide * d, height - 13 * d, 4 * d, 4 * d, paint)
+            bar(0f, 4 * d)
         }
 
         private fun trigger() {
@@ -219,25 +241,33 @@ class PanelService : Service() {
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            val dx = (event.rawX - startX) * if (left) 1 else -1
+            val dx = event.rawX - startX
             val dy = event.rawY - startY
+            // насколько палец ушёл от края к середине экрана
+            val inward = when (side) {
+                LEFT -> dx
+                RIGHT -> -dx
+                TOP -> dy
+                else -> -dy
+            }
+            val along = if (flat) event.rawX else event.rawY
             if (event.actionMasked != MotionEvent.ACTION_MOVE) Log.i("iosctl", "handle $event".take(120))
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
                     startY = event.rawY
-                    lastY = startY
+                    last = along
                     moving = false
                     opened = false
                     postDelayed(hold, 450)
                 }
                 MotionEvent.ACTION_MOVE -> if (moving) {
-                    move(this, (event.rawY - lastY).toInt(), false)
-                    lastY = event.rawY
+                    move(this, (along - last).toInt(), false)
+                    last = along
                 } else {
                     if (abs(dx) > 8 * d || abs(dy) > 8 * d) removeCallbacks(hold)
                     // открываем сразу, не дожидаясь, пока палец отпустят
-                    if (dx > 10 * d || dy > 30 * d) trigger()
+                    if (inward > 10 * d) trigger()
                 }
                 MotionEvent.ACTION_UP -> {
                     removeCallbacks(hold)
@@ -257,6 +287,13 @@ class PanelService : Service() {
 
     companion object {
         const val OPEN = "open"
+        const val LEFT = 0
+        const val RIGHT = 1
+        const val TOP = 2
+        const val BOTTOM = 3
+        fun side(context: Context) = prefs(context).let {
+            it.getInt("side", if (it.getBoolean("left", false)) LEFT else RIGHT)
+        }
         fun prefs(context: Context) = context.getSharedPreferences("cc", Context.MODE_PRIVATE)
         fun start(context: Context, action: String? = null) {
             context.startForegroundService(Intent(context, PanelService::class.java).setAction(action))
