@@ -35,6 +35,7 @@ import android.telephony.TelephonyManager
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.Toast
@@ -288,6 +289,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private var downY = 0f
     private var startValue = 0f
     private var dragged = false
+    private var velocity: VelocityTracker? = null
     private var held = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val longPress = Runnable {
@@ -533,6 +535,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         if (editing) return editTouch(event, x, y)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                velocity?.recycle()
+                velocity = VelocityTracker.obtain().apply { addMovement(event) }
                 downX = event.x
                 downY = event.y
                 dragged = false
@@ -558,9 +562,15 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                     stretchTo = resist(raw - raw.coerceIn(0f, 1f), 0.14f)
                     setLevel(item.id, raw.coerceIn(0f, 1f))
                 } else if (dragged && !held) {
-                    pullToX = resist((event.x - downX) / scale, 50f)
-                    pullToY = resist((event.y - downY) / scale, 190f)
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    // боковой свайп листает страницы и панель не двигает
+                    val move = if (abs(dy) < abs(dx)) 0f else dy / scale
+                    pullToY = if (move < 0) move else resist(move, 90f)
+                    pullY = pullToY
+                    pullSpeedY = 0f
                 }
+                velocity?.addMovement(event)
                 animateNow()
             }
             MotionEvent.ACTION_UP -> {
@@ -573,15 +583,20 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                     // долгое нажатие уже всё сделало
                 } else if (item != null && slider(item)) {
                     if (dragged) flushBrightness()
-                } else if (dragged && abs(swipe) > 90 * scale) {
-                    // свайп листает страницы, на последней (и от нижнего края) вверх закрывает
-                    val fromBottom = downY > height * 0.85f
-                    if (swipe > 0 && (fromBottom || page == pages.lastIndex)) {
-                        // при закрытии плитки улетают вслед за пальцем
-                        pullToY = -150f
+                } else if (dragged) {
+                    val side = event.x - downX
+                    velocity?.addMovement(event)
+                    velocity?.computeCurrentVelocity(1000)
+                    val fling = (velocity?.yVelocity ?: 0f) / resources.displayMetrics.density
+                    if (abs(side) > abs(swipe)) {
+                        if (abs(side) > 70 * scale) turn(page + if (side < 0) 1 else -1)
+                    } else if (swipe > 180 * scale || (swipe > 30 * scale && fling < -700)) {
+                        // панель уезжает вверх вслед за пальцем
+                        pullToY = -height / scale
                         dismiss()
+                    } else if (swipe < -90 * scale) {
+                        turn(page - 1)
                     }
-                    else turn(page + if (swipe > 0) 1 else -1)
                 } else if (!dragged) {
                     if (item != null) {
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -745,14 +760,12 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         if (!editing) status(canvas)
         canvas.translate(left0, top0)
         canvas.scale(scale, scale)
-        // плитки «собираются» из чуть увеличенного состояния
-        val zoom = 1f + (1f - appear) * 0.12f
-        canvas.scale(zoom, zoom, span / 2, if (wide) 400f else 520f)
         world.setTranslate(left0, top0)
         world.preScale(scale, scale)
-        world.preScale(zoom, zoom, span / 2, if (wide) 400f else 520f)
-        canvas.translate(pullX, pullY)
-        world.preTranslate(pullX, pullY)
+        // панель выезжает сверху и тянется за пальцем как одно целое
+        val slide = pullY - (1f - appear) * 700f
+        canvas.translate(0f, slide)
+        world.preTranslate(0f, slide)
 
         for (number in 0..pages.lastIndex) {
             val distance = number - position
@@ -917,16 +930,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     private fun grid(canvas: Canvas) {
-        if (!editing) return layout.forEach {
-            val lag = pullY * it.row * 0.09f
-            val save = canvas.save()
-            val before = Matrix(world)
-            canvas.translate(0f, lag)
-            world.preTranslate(0f, lag)
-            tileDraw(canvas, it)
-            canvas.restoreToCount(save)
-            world.set(before)
-        }
+        if (!editing) return layout.forEach { tileDraw(canvas, it) }
         paint.shader = null
         paint.style = Paint.Style.FILL
         for (row in 0 until Grid.ROWS) for (col in 0 until Grid.COLS) {
