@@ -78,11 +78,16 @@ class VolumeView(
     private val wide = Spring(1f, 320f, 0.75f)
     private val press = Spring(0f, 500f, 0.6f)
     private var frame = 0L
-    private val lens = if (android.os.Build.VERSION.SDK_INT >= 33 && glass != null) Lens(glass) else null
+    // если шейдер не соберётся на какой-то прошивке, останется простое стекло
+    private val lens = makeLens(false)
     /** В большой панели стекло лежит на уже размытом фоне, поэтому преломляет именно его. */
-    private val backLens = if (android.os.Build.VERSION.SDK_INT >= 33 && glass != null) {
-        Lens(Glass(stretched(glass), glass.soft))
-    } else null
+    private val backLens = makeLens(true)
+
+    private fun makeLens(blurred: Boolean): Lens? {
+        val image = glass ?: return null
+        if (android.os.Build.VERSION.SDK_INT < 33) return null
+        return runCatching { Lens(image, blurred) }.getOrNull()
+    }
     private var leaving = false
 
     private var dragging: Bar? = null
@@ -266,9 +271,6 @@ class VolumeView(
         }
         canvas.restoreToCount(save)
     }
-
-    private fun stretched(glass: Glass) =
-        android.graphics.Bitmap.createScaledBitmap(glass.soft, glass.sharp.width, glass.sharp.height, true)
 
     /** Прямоугольник, в который ложится снимок всего экрана в координатах вида. */
     private fun place(glass: Glass) {

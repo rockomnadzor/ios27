@@ -12,9 +12,10 @@ import android.graphics.Shader
  * перенесены из библиотеки Glisse (MIT, © 2026 Kelvin Zhang, github.com/0kzh/glisse).
  */
 @TargetApi(33)
-class Lens(glass: Glass) {
+class Lens(glass: Glass, private val blurred: Boolean = false) {
     private val runtime = RuntimeShader(CODE)
-    private val crisp = BitmapShader(glass.sharp, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
+    private val crisp = BitmapShader(if (blurred) glass.soft else glass.sharp,
+        Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
     private val frosted = BitmapShader(glass.soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     private val matrix = Matrix()
     private val scale = glass.sharp.width.toFloat() / glass.soft.width
@@ -29,11 +30,11 @@ class Lens(glass: Glass) {
      * 0 чистое стекло, 1 полностью размытое.
      */
     fun shader(box: RectF, radius: Float, left: Int, top: Int, frost: Float, shade: Float, density: Float): Shader {
-        matrix.setTranslate(-left.toFloat(), -top.toFloat())
-        crisp.setLocalMatrix(matrix)
         matrix.setScale(scale, scale)
         matrix.postTranslate(-left.toFloat(), -top.toFloat())
         frosted.setLocalMatrix(matrix)
+        if (!blurred) matrix.setTranslate(-left.toFloat(), -top.toFloat())
+        crisp.setLocalMatrix(matrix)
         runtime.setInputShader("crisp", crisp)
         runtime.setInputShader("frosted", frosted)
         runtime.setFloatUniform("origin", box.left, box.top)
@@ -90,15 +91,18 @@ class Lens(glass: Glass) {
                 float3 col = mix(clear, milk, frost * smoothstep(0.0, depth, inside));
                 float grey = dot(col, float3(0.299, 0.587, 0.114));
                 col = mix(float3(grey), col, 1.5);
-                col = col * (1.0 - shade) + 0.085;
+                col = col * (1.0 - shade) + 0.15;
+                // мягкий отсвет сверху, чтобы капсула читалась и на чёрных обоях
+                float down = clamp((p.y - origin.y) / size.y, 0.0, 1.0);
+                col += 0.09 * (1.0 - smoothstep(0.0, 0.45, down));
                 // блики: три тонкие полоски у края, ярче по диагонали сверху слева и снизу справа
                 float light = -(n.x + n.y) * 0.7071;
                 float glint = pow(max(light, 0.0), 3.0);
                 float back = pow(max(-light, 0.0), 3.0);
                 float d = inside / px;
                 float band = exp(-pow((d - 0.35) / 0.45, 2.0)) + 0.35 * exp(-pow((d - 1.4) / 0.5, 2.0));
-                col += band * (0.16 + 0.8 * glint + 0.45 * back);
-                col += (1.0 - smoothstep(0.0, depth, inside)) * (glint + back * 0.5) * 0.09;
+                col += band * (0.3 + 0.75 * glint + 0.5 * back);
+                col += (1.0 - smoothstep(0.0, depth, inside)) * (glint + back * 0.5) * 0.16 + (1.0 - smoothstep(0.0, depth * 0.6, inside)) * 0.06;
                 return half4(half3(clamp(col, 0.0, 1.0)), 1.0);
             }
         """
