@@ -104,6 +104,7 @@ class VolumeView(
 
     private fun makeLens(blurred: Boolean): Lens? {
         val image = glass ?: return null
+        if (!prefs.flag("refraction")) return null
         if (android.os.Build.VERSION.SDK_INT < 33) return null
         return runCatching { Lens(image, blurred) }.getOrNull()
     }
@@ -348,6 +349,8 @@ class VolumeView(
             ring.addRoundRect(box.left + rim, box.top + rim, box.right - rim, box.bottom - rim,
                 maxOf(0f, radius - rim), maxOf(0f, radius - rim), Path.Direction.CW)
             val lens = canvas.save()
+            // без преломления кромка остаётся ровной
+            if (!prefs.flag("refraction")) ring.reset()
             canvas.clipPath(ring)
             canvas.scale(1f + 2.2f * rim / box.width(), 1f + 2.2f * rim / box.height(), box.centerX(), box.centerY())
             paint.alpha = 200

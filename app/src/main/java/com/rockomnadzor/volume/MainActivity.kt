@@ -75,6 +75,7 @@ class MainActivity : Activity() {
         card(
             toggle("left", "Слева, как на айфоне", true),
             toggle("glass", "Настоящее стекло", true),
+            toggle("refraction", "Преломление стекла", true),
             toggle("camera", "Не трогать кнопки, когда открыта камера", true),
             slider("y", "Положение сверху вниз", 0, 60, 18),
             slider("length", "Длина", 120, 280, 150),
