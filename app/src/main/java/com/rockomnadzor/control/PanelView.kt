@@ -1153,17 +1153,57 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         canvas.drawRoundRect(box, radius, radius, paint)
         if (Grid.sizes(place.key).size > 1) {
             // дуга в углу: потяни, чтобы изменить размер
-            paint.strokeWidth = 14f
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.color = 0xD0FFFFFF.toInt()
-            canvas.drawArc(rect.right - 52f, rect.bottom - 52f, rect.right + 6f, rect.bottom + 6f, 15f, 60f, false, paint)
+            val corner = round(rect, min(62f, min(rect.width(), rect.height()) / 2)).coerceAtLeast(30f)
+            glassArc(canvas, rect.right - corner, rect.bottom - corner, corner + 2f)
         }
-        // кружок с минусом убирает элемент
+        // стеклянный кружок с минусом убирает элемент
+        val badge = RectF(rect.left - 14f, rect.top - 14f, rect.left + 38f, rect.top + 38f)
+        paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = 0xF0606066.toInt()
-        canvas.drawCircle(rect.left + 12f, rect.top + 12f, 24f, paint)
+        paint.color = 0x40000000
+        canvas.drawCircle(badge.centerX(), badge.centerY() + 2f, 28f, paint)
+        glass(canvas, badge, 26f, 0x50)
         paint.color = -1
-        canvas.drawRoundRect(rect.left, rect.top + 9.5f, rect.left + 24f, rect.top + 14.5f, 2.5f, 2.5f, paint)
+        canvas.drawRoundRect(rect.left + 0f, rect.top + 9.5f, rect.left + 24f, rect.top + 14.5f, 2.5f, 2.5f, paint)
+    }
+
+    private val arc = Path()
+    private val arcShape = Path()
+    private val arcBounds = RectF()
+
+    /** Изогнутая стеклянная «капля» вдоль угла плитки. */
+    private fun glassArc(canvas: Canvas, x: Float, y: Float, radius: Float) {
+        arc.reset()
+        arc.addArc(x - radius, y - radius, x + radius, y + radius, 16f, 58f)
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = 22f
+        // из толстой линии получаем контур, чтобы залить его стеклом и обвести бликом
+        arcShape.reset()
+        paint.getFillPath(arc, arcShape)
+        arcShape.computeBounds(arcBounds, true)
+        paint.strokeWidth = 27f
+        paint.color = 0x38000000
+        canvas.drawPath(arc, paint)
+        val save = canvas.save()
+        canvas.clipPath(arcShape)
+        val wider = RectF(arcBounds).apply { inset(-30f, -30f) }
+        glass(canvas, wider, 30f, 0x50)
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0x26FFFFFF
+        canvas.drawPaint(paint)
+        canvas.restoreToCount(save)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.2f
+        paint.color = -1
+        paint.shader = LinearGradient(arcBounds.left, arcBounds.top, arcBounds.right, arcBounds.bottom,
+            intArrayOf(0xE0FFFFFF.toInt(), 0x30FFFFFF, 0x30FFFFFF, 0xC0FFFFFF.toInt()),
+            floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawPath(arcShape, paint)
+        paint.shader = null
+        paint.style = Paint.Style.FILL
     }
 
     private fun topButton(canvas: Canvas, item: Item) {
