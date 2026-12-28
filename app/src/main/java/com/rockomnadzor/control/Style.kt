@@ -34,6 +34,7 @@ class Style(context: Context) {
         val THICK = Option("hthick", "Толщина полоски", 3, 18, 6, " dp")
         val ALPHA = Option("halpha", "Видимость полоски", 0, 100, 85)
 
+        val REFRACTION = Flag("refraction", "Преломление стекла", true)
         val LABELS = Flag("labels", "Подписи под кнопками", false)
         val STATUS = Flag("status", "Строка состояния", true)
         val BUTTONS = Flag("buttons", "Кнопки «+» и выключения", true)

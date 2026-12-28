@@ -1002,6 +1002,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             } else null
         }
     private var lens: Lens? = null
+    private val refraction = style.flag(Style.REFRACTION)
     /** Повторяет преобразования холста: шейдеру нужно знать, где на экране лежит плитка. */
     private val world = Matrix()
     private val screen = RectF()
@@ -1066,7 +1067,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             canvas.drawRoundRect(rect, radius, radius, paint)
             return
         }
-        val liquid = lens.takeIf { theme == Style.LIQUID }
+        val liquid = lens.takeIf { theme == Style.LIQUID && refraction }
         if (liquid != null && canvas.isHardwareAccelerated && android.os.Build.VERSION.SDK_INT >= 33 &&
             (backdrop!!.width > backdrop!!.height) == (width > height)
         ) {

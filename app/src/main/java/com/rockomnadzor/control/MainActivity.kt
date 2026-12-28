@@ -253,7 +253,11 @@ class MainActivity : Activity() {
                 }
             }.toTypedArray(),
         )
-        root.section("Стекло и фон", "", *Style.glass.map { slider(it) }.toTypedArray(),
+        root.section("Стекло и фон", "Без преломления плитки остаются простым полупрозрачным стеклом.",
+            toggle(Style.REFRACTION.title, prefs.getBoolean(Style.REFRACTION.key, true)) {
+                prefs.edit().putBoolean(Style.REFRACTION.key, it).apply()
+            },
+            *Style.glass.map { slider(it) }.toTypedArray(),
             choice("Оттенок фона", "background", Style.backgrounds))
         root.section("Плитки", "",
             choice("Цвет включённых", "accent", Style.accents),
@@ -272,7 +276,7 @@ class MainActivity : Activity() {
                 val edit = prefs.edit()
                 (Style.glass + Style.shape + Style.motion + listOf(Style.LENGTH, Style.THICK, Style.ALPHA))
                     .forEach { edit.remove(it.key) }
-                Style.flags.forEach { edit.remove(it.key) }
+                (Style.flags + Style.REFRACTION).forEach { edit.remove(it.key) }
                 listOf("theme", "accent", "background", "entrance", "hcolor", "side", "hpos").forEach { edit.remove(it) }
                 edit.remove("left").apply()
                 restart()
