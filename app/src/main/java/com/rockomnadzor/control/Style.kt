@@ -53,6 +53,10 @@ class Style(context: Context) {
             "Белая" to 0xFFFFFF, "Чёрная" to 0x000000, "Синяя" to 0x0A84FF,
             "Зелёная" to 0x34C759, "Розовая" to 0xFF375F, "Фиолетовая" to 0xBF5AF2,
         )
+        const val LIQUID = 0
+        const val GREY = 1
+        const val DARK = 2
+        val themes = listOf("Жидкое стекло", "Серая матовая", "Тёмная")
         val entrances = listOf("Сверху", "Снизу", "Из центра")
 
         /** Готовые наборы вида стекла и фона. */

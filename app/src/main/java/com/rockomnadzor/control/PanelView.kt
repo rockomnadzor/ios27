@@ -72,6 +72,10 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     }
 
     private val style = Style(context)
+    private val theme = PanelService.prefs(context).getInt("theme", Style.LIQUID)
+
+    /** В тёмной теме вытянутые плитки скруглены меньше, чем полная «таблетка». */
+    private fun soft(full: Float) = if (theme == Style.DARK) min(full, 44f) else full
 
     private fun circle(id: String, x: Float, y: Float, r: Float, size: Float, icon: String = id, page: Int = 0) =
         Item(id, RectF(x - r, y - r, x + r, y + r), page, icon, size)
@@ -921,9 +925,19 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         }
         // без снимка и размытия фон делаем плотнее, чтобы плитки читались
         val extra = if (image != null) 0f else if (blurred) 0f else 0.4f
-        val dim = (255 * (style.part(Style.DIM) + extra).coerceAtMost(0.95f)).toInt()
+        val strength = when (theme) {
+            Style.GREY -> style.part(Style.DIM) * 1.2f
+            Style.DARK -> style.part(Style.DIM) * 0.5f
+            else -> style.part(Style.DIM)
+        }
+        val dim = (255 * (strength + extra).coerceAtMost(0.95f)).toInt()
         val tone = Style.backgrounds.getOrElse(PanelService.prefs(context).getInt("background", 0)) { Style.backgrounds[0] }
-        canvas.drawColor(((dim * shown).toInt() shl 24) or tone.second)
+        val color = when (theme) {
+            Style.GREY -> 0x6E6E70
+            Style.DARK -> 0x101014
+            else -> tone.second
+        }
+        canvas.drawColor(((dim * shown).toInt() shl 24) or color)
         val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(),
             (255 * (shown * 1.6f).coerceAtMost(1f)).toInt())
         if (!editing && style.flag(Style.STATUS)) status(canvas)
@@ -1046,7 +1060,13 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private fun glass(canvas: Canvas, rect: RectF, radius: Float, alpha: Int) {
         paint.shader = null
         paint.style = Paint.Style.FILL
-        val liquid = lens
+        if (theme == Style.DARK) {
+            // тёмные плитки без кромки: цвет обоев просвечивает сквозь них
+            paint.color = 0x80101014.toInt()
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            return
+        }
+        val liquid = lens.takeIf { theme == Style.LIQUID }
         if (liquid != null && canvas.isHardwareAccelerated && android.os.Build.VERSION.SDK_INT >= 33 &&
             (backdrop!!.width > backdrop!!.height) == (width > height)
         ) {
@@ -1056,7 +1076,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             paint.shader = null
             return
         }
-        paint.color = ((alpha * style.number(Style.LIFT) / Style.LIFT.initial).coerceIn(10, 160) shl 24) or 0xFFFFFF
+        val milk = if (theme == Style.GREY) 0x36 else (alpha * style.number(Style.LIFT) / Style.LIFT.initial).coerceIn(10, 160)
+        paint.color = (milk shl 24) or 0xFFFFFF
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
@@ -1652,7 +1673,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 Icons.draw(canvas, icon, rect.centerX(), rect.centerY(), size, -1)
             }
             Form.PILL -> {
-                glass(canvas, rect, round(rect), 0x34)
+                glass(canvas, rect, soft(round(rect)), 0x34)
                 val cx = rect.left + 62f
                 val cy = rect.centerY()
                 paint.shader = null
@@ -1672,7 +1693,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 label(canvas, fit(name(item.id), 27f, rect.width() - 30f), rect.centerX(), rect.bottom - 34f, 27f,
                     glyph, 600, Paint.Align.CENTER)
             }
-            Form.SLIDER -> level(canvas, item, round(rect, min(62f, rect.width() / 2)))
+            Form.SLIDER -> level(canvas, item, soft(round(rect, min(62f, rect.width() / 2))))
             Form.CIRCLE -> {
                 val radius = round(rect)
                 if (on) fill(canvas, rect, radius, fillColor(item.id)) else glass(canvas, rect, radius, 0x3A)
@@ -1702,21 +1723,26 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private val accent = Style.accents.getOrElse(PanelService.prefs(context).getInt("accent", 0)) { Style.accents[0] }.second
 
     /** Цвет включённого кружка: авиарежим оранжевый, Wi-Fi синий, данные зелёные, остальное белое. */
-    private fun fillColor(id: String) = if (accent != 0) accent else when (id) {
+    private fun fillColor(id: String) = if (accent != 0) accent else if (theme == Style.GREY) {
+        0xF5FFFFFF.toInt()
+    } else when (id) {
         "plane" -> 0xFFFFAA38.toInt()
-        "wifi" -> 0xFF0A84FF.toInt()
+        "wifi" -> if (theme == Style.DARK) 0xFAFFFFFF.toInt() else 0xFF0A84FF.toInt()
         "cell" -> 0xFF34C759.toInt()
         else -> 0xFAFFFFFF.toInt()
     }
 
-    private fun tint(id: String, small: Boolean) = if (accent != 0) -1 else when (id) {
-        "plane", "wifi", "cell" -> -1
+    private fun tint(id: String, small: Boolean) = if (accent != 0) -1 else if (theme == Style.GREY) {
+        0xFF4A4A4E.toInt()
+    } else when (id) {
+        "wifi" -> if (theme == Style.DARK) 0xFF55555A.toInt() else -1
+        "plane", "cell" -> -1
         "rotation" -> 0xFFFF8A8F.toInt()
         "record" -> 0xFFFF3B30.toInt()
         "battery" -> 0xFFE6A800.toInt()
         "focus" -> 0xFF5E5CE6.toInt()
         "night" -> 0xFFFF8A00.toInt()
-        "bluetooth" -> if (small) 0xFF333338.toInt() else 0xFF0A84FF.toInt()
+        "bluetooth" -> if (small || theme == Style.DARK) 0xFF55555A.toInt() else 0xFF0A84FF.toInt()
         else -> 0xFF111114.toInt()
     }
 
@@ -1739,6 +1765,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         val icon = if (volumeSlider && value == 0f) "muted" else item.icon
         val color = when {
             edge >= y || accent != 0 -> -1
+            theme == Style.GREY -> 0xFF6E6E72.toInt()
             volumeSlider -> 0xFF00C3E6.toInt()
             else -> 0xFFFFD60A.toInt()
         }

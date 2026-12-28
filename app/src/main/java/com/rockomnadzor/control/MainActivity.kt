@@ -214,6 +214,16 @@ class MainActivity : Activity() {
         )
 
         root.section(
+            "Тема", "Серая и тёмная не преломляют фон; ползунки стекла на них не действуют.",
+            *Style.themes.mapIndexed { index, name ->
+                val chosen = prefs.getInt("theme", Style.LIQUID) == index
+                row(name + if (chosen) "  ✓" else "", if (chosen) blue else -1) {
+                    prefs.edit().putInt("theme", index).apply()
+                    build()
+                }
+            }.toTypedArray(),
+        )
+        root.section(
             "Как открывать",
             "Нажми на полоску или потяни её к центру экрана — панель пойдёт за пальцем. " +
                 "Задержи палец и веди, чтобы перенести полоску; задержи и отпусти, чтобы растянуть её. " +
@@ -263,7 +273,7 @@ class MainActivity : Activity() {
                 (Style.glass + Style.shape + Style.motion + listOf(Style.LENGTH, Style.THICK, Style.ALPHA))
                     .forEach { edit.remove(it.key) }
                 Style.flags.forEach { edit.remove(it.key) }
-                listOf("accent", "background", "entrance", "hcolor", "side", "hpos").forEach { edit.remove(it) }
+                listOf("theme", "accent", "background", "entrance", "hcolor", "side", "hpos").forEach { edit.remove(it) }
                 edit.remove("left").apply()
                 restart()
                 build()

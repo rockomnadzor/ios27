@@ -8,10 +8,10 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.rockomnadzor.control"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "2.2"
+        versionName = "2.3"
     }
     signingConfigs {
         getByName("debug") {
