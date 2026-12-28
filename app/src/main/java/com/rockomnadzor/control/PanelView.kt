@@ -476,7 +476,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             set("record", it.isNotBlank())
             invalidate()
         }
-        if (layout.any { it.key == "night" }) {
+        if (layout.any { it.key == "night" } || overlay is Sliders) {
             Shell.run(context, "settings get secure night_display_activated") {
                 set("night", it.trim() == "1")
                 invalidate()
@@ -643,6 +643,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             "calc" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)
             "gear" -> Intent(context, MainActivity::class.java)
             "timer" -> Intent(AlarmClock.ACTION_SHOW_TIMERS)
+            "night" -> Intent(Settings.ACTION_NIGHT_DISPLAY_SETTINGS)
             "song" -> context.packageManager.getLaunchIntentForPackage("com.shazam.android")
                 ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://www.shazam.com"))
             else -> return
@@ -677,6 +678,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         if (editing) return editTouch(event, x, y)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // палец уже на панели: полоска ею больше не управляет
+                following = false
                 velocity?.recycle()
                 velocity = VelocityTracker.obtain().apply { addMovement(event) }
                 downX = event.x
@@ -686,8 +689,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 // у маленьких кружков зона нажатия чуть больше самих кружков
                 val visible = items.filter { it.page == page } + pages +
                     if (page != 0) emptyList() else if (wide) tops.filter { it.id == "power" } else tops
-                active = visible.firstOrNull { it.box.contains(x, y) }
-                    ?: visible.firstOrNull { it.box.width() < 60 && RectF(it.box).apply { inset(-5f, -5f) }.contains(x, y) }
+                active = visible.firstOrNull { !it.box.isEmpty && it.box.contains(x, y) }
+                    ?: visible.firstOrNull { !it.box.isEmpty && it.box.width() < 60 && RectF(it.box).apply { inset(-5f, -5f) }.contains(x, y) }
                 startValue = if (active?.id == "volume") volume else brightness
                 ui.postDelayed(longPress, 450)
                 animateNow()
@@ -1359,6 +1362,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             else -> return if (id.startsWith(Grid.APP)) appInfo(id.removePrefix(Grid.APP)) else openSettings(id)
         }
         show(window, from)
+        // состояния для кнопок окна читаем сразу
+        refresh()
     }
 
     private fun appInfo(name: String) {

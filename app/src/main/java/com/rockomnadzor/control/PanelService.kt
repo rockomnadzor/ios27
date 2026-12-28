@@ -99,6 +99,11 @@ class PanelService : Service() {
 
     private fun showHandle() {
         removeHandle()
+        // со старым окном пропадает и жест на нём: панель доезжает сама
+        if (pulled != null) {
+            pulled = null
+            panel?.settle(true)
+        }
         val prefs = prefs(this)
         if (!prefs.getBoolean("handle", true) || editor != null) return
         val style = Style(this)

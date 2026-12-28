@@ -65,6 +65,7 @@ abstract class Overlay(protected val ink: Ink, private val close: () -> Unit) {
     private var lastY = 0f
     private var moved = false
     private var outside = false
+    private var touched = false
     protected var scroll = 0f
 
     fun step(dt: Float, brake: Float) {
@@ -100,6 +101,8 @@ abstract class Overlay(protected val ink: Ink, private val close: () -> Unit) {
     fun touch(event: MotionEvent, x: Float, y: Float) {
         val lx = (x - left) / k
         val ly = (y - top) / k
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) touched = true
+        if (!touched) return
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = lx
@@ -228,7 +231,8 @@ class Sliders(
     close: () -> Unit,
 ) : Overlay(ink, close) {
     override val width = maxOf(560f, levels.size * 200f + 80f)
-    override val height = 640f + if (buttons.isEmpty()) 0f else 40f + buttons.size * 92f
+    private val first = if (levels.isEmpty()) 120f else 660f
+    override val height = first + buttons.size * 92f + 20f
     private var held: Level? = null
     private var startY = 0f
     private var startValue = 0f
@@ -258,7 +262,7 @@ class Sliders(
                 if (r.bottom - r.height() * value < y) 0xFF3A3A3C.toInt() else -1)
         }
         buttons.forEachIndexed { i, button ->
-            val y = 660f + i * 92f
+            val y = first + i * 92f
             val on = button.on()
             ink.round(canvas, 40f, y, width - 40f, y + 76f, 38f, if (on) 0xFF0A84FF.toInt() else 0x22FFFFFF)
             ink.text(canvas, button.title, width / 2, y + 48f, 28f, width - 120f, weight = 600)
@@ -283,8 +287,8 @@ class Sliders(
     }
 
     override fun tap(x: Float, y: Float) {
-        val index = ((y - 660f) / 92f).toInt()
-        if (y >= 660f && x > 40f && x < width - 40f) buttons.getOrNull(index)?.run?.invoke()
+        val index = ((y - first) / 92f).toInt()
+        if (y >= first && x > 40f && x < width - 40f) buttons.getOrNull(index)?.run?.invoke()
     }
 }
 
