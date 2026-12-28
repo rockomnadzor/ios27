@@ -2,12 +2,15 @@ package com.rockomnadzor.volume
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -15,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private val prefs by lazy { Prefs(this) }
@@ -25,6 +29,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        CrashLog.install(this)
         build()
     }
 
@@ -49,6 +54,20 @@ class MainActivity : Activity() {
             card(row("Пишет «Настройка ограничена»?",
                 "Открой сведения о приложении, меню ⋮ → «Разрешить ограниченные настройки»", null) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            })
+        }
+
+        val power = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        card(row("Не давать системе выключать службу",
+            if (power) "Экономия заряда для приложения отключена" else "Нажми и разреши работу в фоне", power) {
+            if (!power) {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            }
+        })
+        CrashLog.last(this)?.let { crash ->
+            card(row("Был сбой, нажми чтобы скопировать", crash.lineSequence().take(2).joinToString(" "), null) {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("crash", crash))
+                Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show()
             })
         }
 

@@ -13,14 +13,21 @@ import android.graphics.Shader
  */
 @TargetApi(33)
 class Lens(glass: Glass, private val blurred: Boolean = false) {
+    private lateinit var crisp: BitmapShader
+    private lateinit var frosted: BitmapShader
+    private var scale = 1f
     private val runtime = RuntimeShader(CODE)
-    private val crisp = BitmapShader(if (blurred) glass.soft else glass.sharp,
-        Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
-    private val frosted = BitmapShader(glass.soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     private val matrix = Matrix()
-    private val scale = glass.sharp.width.toFloat() / glass.soft.width
 
     init {
+        update(glass)
+    }
+
+    /** Подставляет свежий снимок того, что под ползунком. */
+    fun update(glass: Glass) {
+        crisp = BitmapShader(if (blurred) glass.soft else glass.sharp, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
+        frosted = BitmapShader(glass.soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        scale = glass.sharp.width.toFloat() / glass.soft.width
         crisp.filterMode = BitmapShader.FILTER_MODE_LINEAR
         frosted.filterMode = BitmapShader.FILTER_MODE_LINEAR
     }

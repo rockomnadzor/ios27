@@ -28,7 +28,7 @@ class VolumeView(
     private val prefs: Prefs,
     private val audio: AudioManager,
     val params: WindowManager.LayoutParams,
-    private val glass: Glass?,
+    private var glass: Glass?,
     private val gone: () -> Unit,
 ) : View(service) {
     private class Spring(var value: Float, private val force: Float, soft: Float) {
@@ -80,9 +80,27 @@ class VolumeView(
     private val press = Spring(0f, 500f, 0.6f)
     private var frame = 0L
     // если шейдер не соберётся на какой-то прошивке, останется простое стекло
-    private val lens = makeLens(false)
+    private var lens = makeLens(false)
     /** В большой панели стекло лежит на уже размытом фоне, поэтому преломляет именно его. */
-    private val backLens = makeLens(true)
+    private var backLens = makeLens(true)
+
+    /** Свежий снимок: стекло преломляет то, что сейчас под ним. */
+    fun refresh(fresh: Glass) {
+        glass = fresh
+        if (lens == null) lens = makeLens(false) else if (android.os.Build.VERSION.SDK_INT >= 33) lens?.update(fresh)
+        if (backLens == null) backLens = makeLens(true)
+        else if (android.os.Build.VERSION.SDK_INT >= 33) backLens?.update(fresh)
+        invalidate()
+    }
+
+    /** Экран под ползунком изменился, а нового снимка взять неоткуда: лучше без него, чем застывший. */
+    fun forget() {
+        if (glass == null) return
+        glass = null
+        lens = null
+        backLens = null
+        invalidate()
+    }
 
     private fun makeLens(blurred: Boolean): Lens? {
         val image = glass ?: return null

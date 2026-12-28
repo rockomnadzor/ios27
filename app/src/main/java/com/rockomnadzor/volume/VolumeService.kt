@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -20,13 +22,14 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import java.util.concurrent.Executors
 
 /** Ловит кнопки громкости и показывает свой ползунок вместо системной панели. */
 class VolumeService : AccessibilityService() {
     private val ui = Handler(Looper.getMainLooper())
     private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private val windows by lazy { getSystemService(WindowManager::class.java) }
+    private val manager by lazy { getSystemService(WindowManager::class.java) }
     private val prefs by lazy { Prefs(this) }
     private var view: VolumeView? = null
     private val busyCameras = HashSet<String>()
@@ -53,6 +56,7 @@ class VolumeService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        CrashLog.install(this)
         getSystemService(CameraManager::class.java).registerAvailabilityCallback(cameras, ui)
         val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(changes, filter, Context.RECEIVER_EXPORTED)
@@ -116,7 +120,10 @@ class VolumeService : AccessibilityService() {
                 override fun onSuccess(screenshot: ScreenshotResult) {
                     val glass = runCatching {
                         screenshot.hardwareBuffer.use { buffer ->
-                            Glass.from(Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)!!)
+                            val picture = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)!!
+                                .copy(Bitmap.Config.ARGB_8888, false)
+                            screen = picture
+                            Glass.from(picture)
                         }
                     }.getOrNull()
                     ui.post { attach(glass) }
@@ -145,9 +152,64 @@ class VolumeService : AccessibilityService() {
         }
         val panel = VolumeView(this, prefs, audio, params, glass) { hide() }
         panel.compact()
-        windows.addView(panel, params)
+        manager.addView(panel, params)
         view = panel
         panel.wake()
+        if (glass != null && Build.VERSION.SDK_INT >= 34) ui.postDelayed(live, FRAME)
+    }
+
+    /** Первый снимок всего экрана: на него накладываются свежие снимки окна под ползунком. */
+    @Volatile private var screen: Bitmap? = null
+
+    private val live = Runnable { if (Build.VERSION.SDK_INT >= 34) refresh() }
+
+    /**
+     * Обычный снимок экрана захватил бы сам ползунок, поэтому снимаем только окно под ним.
+     * Это умеет Android 14 и новее, не чаще трёх раз в секунду.
+     */
+    @android.annotation.TargetApi(34)
+    private fun refresh() {
+        val panel = view ?: return
+        fun again() {
+            if (view === panel) ui.postDelayed(live, FRAME)
+        }
+        val at = IntArray(2)
+        panel.getLocationOnScreen(at)
+        val metrics = resources.displayMetrics
+        val edge = (38 * metrics.density).toInt()
+        val x = if (prefs.store.getBoolean("left", true)) edge else metrics.widthPixels - edge
+        val y = (metrics.heightPixels * (prefs.number("y", 18) / 100f) + 80 * metrics.density).toInt()
+        val bounds = Rect()
+        // самое верхнее окно приложения, лежащее под ползунком
+        val under = runCatching {
+            windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.sortedByDescending { it.layer }
+                .firstOrNull { it.getBoundsInScreen(bounds); bounds.contains(x, y) }
+        }.getOrNull() ?: return again()
+        under.getBoundsInScreen(bounds)
+        val place = Rect(bounds)
+        runCatching {
+            takeScreenshotOfWindow(under.id, worker, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val glass = runCatching {
+                        screenshot.hardwareBuffer.use { buffer ->
+                            val part = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)!!
+                                .copy(Bitmap.Config.ARGB_8888, false)
+                            val frame = screen!!.copy(Bitmap.Config.ARGB_8888, true)
+                            Canvas(frame).drawBitmap(part, null, place, null)
+                            Glass.from(frame)
+                        }
+                    }.getOrNull()
+                    ui.post {
+                        if (view === panel && glass != null) panel.refresh(glass)
+                        again()
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    ui.post { again() }
+                }
+            })
+        }.onFailure { again() }
     }
 
     /** Кнопку нажали на краю шкалы: капсула чуть растягивается. */
@@ -163,12 +225,14 @@ class VolumeService : AccessibilityService() {
     }
 
     fun update() {
-        view?.let { if (it.parent != null) windows.updateViewLayout(it, it.params) }
+        view?.let { if (it.parent != null) manager.updateViewLayout(it, it.params) }
     }
 
     private fun hide() {
-        view?.let { windows.removeView(it) }
+        ui.removeCallbacks(live)
+        view?.let { manager.removeView(it) }
         view = null
+        screen = null
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -177,7 +241,12 @@ class VolumeService : AccessibilityService() {
         hide()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // до Android 14 обновлять снимок нечем: после прокрутки убираем его
+        if (Build.VERSION.SDK_INT < 34 && event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED &&
+            event.packageName != packageName
+        ) view?.forget()
+    }
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -190,6 +259,9 @@ class VolumeService : AccessibilityService() {
     }
 
     companion object {
+        /** Пауза между снимками; чаще раза в 333 мс система не даёт. */
+        private const val FRAME = 340L
+
         /** Нужен экрану настроек для кнопки проверки. */
         var instance: VolumeService? = null
     }
