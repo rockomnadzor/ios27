@@ -207,6 +207,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private var editing = false
     private var dragging: Place? = null
     private var resizing: String? = null
+    private var beforeResize = emptyList<Place>()
     private var dragX = 0f
     private var dragY = 0f
     private var tapped = false
@@ -483,8 +484,8 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             }
         }
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        if (active?.id != "volume") volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
-        if (active?.id != "brightness") {
+        if (active?.id != "volume" && overlay?.pressed != true) volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+        if (active?.id != "brightness" && overlay?.pressed != true) {
             brightness = sqrt((system(Settings.System.SCREEN_BRIGHTNESS, 128).toFloat() / maxBrightness).coerceIn(0f, 1f))
         }
         media = NowPlaying.read(context)
@@ -831,7 +832,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 top0 = h / 2f - 450f * scale
             }
         } else {
-            scale = min(w / 736f, h / 1100f) * size
+            scale = min(w / 736f, h / 1308f) * size
             span = 736f
             left0 = (w - 736f * scale) / 2
             top0 = ((h - 1308f * scale) * 0.3f).coerceAtLeast(0f)
@@ -1509,6 +1510,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                 }
                 if (corner != null) {
                     resizing = corner.key
+                    beforeResize = layout
                     buzz()
                     return true
                 }
@@ -1523,7 +1525,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
                     val rect = tileRect(place)
                     val w = ((x - rect.left - 124f) / STEP_X).roundToInt() + 1
                     val h = ((y - rect.top - 124f) / STEP_Y).roundToInt() + 1
-                    val new = Grid.resize(layout, key, w, h)
+                    val new = Grid.resize(beforeResize, key, w, h)
                     if (new != layout) {
                         buzz()
                         change(new)

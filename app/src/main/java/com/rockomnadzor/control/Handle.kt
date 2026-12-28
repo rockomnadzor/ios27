@@ -156,7 +156,7 @@ class Handle(context: Context, private val side: Int, private val style: Style, 
                         else -> -vy
                     } / d
                     // короткий резкий рывок тоже открывает, рывок назад — закрывает
-                    events.pullEnd(cancelled || (speed > -400 && (fraction > 0.35f || speed > 400)))
+                    events.pullEnd(!cancelled && speed > -400 && (fraction > 0.35f || speed > 400))
                 } else if (!cancelled && abs(dx) < 8 * d && abs(dy) < 8 * d) {
                     events.tap()
                 }
@@ -180,6 +180,10 @@ class HandleEditor(context: Context, private val style: Style, private val done:
     private var length = style.number(Style.LENGTH) * d
     /** 1 и 2 — концы, 0 — перенос, -1 — ничего. */
     private var grip = -1
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
 
     private val flat get() = side == Geometry.TOP || side == Geometry.BOTTOM
     private val screen get() = (if (flat) width else height).toFloat()
@@ -241,11 +245,16 @@ class HandleEditor(context: Context, private val style: Style, private val done:
                 val (ex, ey) = point(from + length)
                 val start = hypot(x - sx, y - sy)
                 val end = hypot(x - ex, y - ey)
+                downX = x
+                downY = y
+                dragging = false
                 grip = if (minOf(start, end) < 34 * d) (if (start < end) 1 else 2) else 0
             }
             MotionEvent.ACTION_MOVE -> {
                 val least = Style.LENGTH.min * d
                 val most = minOf(Style.LENGTH.max * d, screen)
+                if (!dragging && hypot(x - downX, y - downY) < slop) return true
+                dragging = true
                 when (grip) {
                     // растягиваем один конец, второй стоит на месте
                     1 -> {

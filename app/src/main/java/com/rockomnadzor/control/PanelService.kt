@@ -1,5 +1,6 @@
 package com.rockomnadzor.control
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,6 +29,7 @@ class PanelService : Service() {
     private var panel: PanelView? = null
     private var handle: Handle? = null
     private var editor: View? = null
+    private var outdated = false
     /** Насколько вытянута панель, пока палец ведёт её с полоски; null — палец отпущен. */
     private var pulled: Float? = null
 
@@ -92,12 +94,24 @@ class PanelService : Service() {
         return params
     }
 
+    @SuppressLint("InternalInsetResource", "DiscouragedApi")
+    private fun statusBar(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id != 0) resources.getDimensionPixelSize(id) else 0
+    }
+
     private fun removeHandle() {
         handle?.let { windows.removeView(it) }
         handle = null
     }
 
     private fun showHandle() {
+        // новое окно легло бы поверх панели и забирало бы её касания: пересоздадим после закрытия
+        if (panel != null && handle != null) {
+            outdated = true
+            return
+        }
+        outdated = false
         removeHandle()
         // со старым окном пропадает и жест на нём: панель доезжает сама
         if (pulled != null) {
@@ -141,15 +155,16 @@ class PanelService : Service() {
                     params.gravity = Gravity.TOP or Gravity.LEFT
                 }
                 params.x = x.toInt() - params.width / 2
-                params.y = y.toInt() - params.height / 2
+                params.y = y.toInt() - statusBar() - params.height / 2
                 windows.updateViewLayout(view, params)
             }
 
             override fun drop(x: Float, y: Float) {
                 val width = resources.displayMetrics.widthPixels.toFloat()
                 val height = resources.displayMetrics.heightPixels.toFloat()
-                val edge = Geometry.edge(x, y, width, height)
-                val along = if (edge == TOP || edge == BOTTOM) x / width else y / height
+                val top = y - statusBar()
+                val edge = Geometry.edge(x, top, width, height)
+                val along = if (edge == TOP || edge == BOTTOM) x / width else top / height
                 prefs.edit().putInt("side", edge).putFloat("hpos", along.coerceIn(0f, 1f)).apply()
                 // окно пересоздаём после того, как касание закончилось
                 ui.post { showHandle() }
@@ -252,6 +267,7 @@ class PanelService : Service() {
         panel?.let { windows.removeView(it) }
         panel = null
         handle?.hidden = false
+        if (outdated) showHandle()
     }
 
     override fun onDestroy() {

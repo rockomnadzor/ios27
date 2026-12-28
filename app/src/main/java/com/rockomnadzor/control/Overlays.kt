@@ -66,6 +66,9 @@ abstract class Overlay(protected val ink: Ink, private val close: () -> Unit) {
     private var moved = false
     private var outside = false
     private var touched = false
+    /** Палец сейчас внутри окна. */
+    var pressed = false
+        private set
     protected var scroll = 0f
 
     fun step(dt: Float, brake: Float) {
@@ -110,6 +113,7 @@ abstract class Overlay(protected val ink: Ink, private val close: () -> Unit) {
                 lastY = ly
                 moved = false
                 outside = lx < 0 || ly < 0 || lx > width || ly > height
+                pressed = !outside
                 if (!outside) down(lx, ly)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -119,7 +123,12 @@ abstract class Overlay(protected val ink: Ink, private val close: () -> Unit) {
                 }
                 lastY = ly
             }
+            MotionEvent.ACTION_CANCEL -> {
+                pressed = false
+                if (!outside) up()
+            }
             MotionEvent.ACTION_UP -> {
+                pressed = false
                 if (outside) {
                     if (!moved) close()
                 } else {
