@@ -11,7 +11,7 @@ android {
         minSdk = 33
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "2.4"
+        versionName = "2.5"
     }
     signingConfigs {
         getByName("debug") {

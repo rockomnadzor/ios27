@@ -213,6 +213,22 @@ class MainActivity : Activity() {
             },
         )
 
+        val shade = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().split(':')
+            .any { ComponentName.unflattenFromString(it) == ComponentName(this, ShadeService::class.java) }
+        root.section(
+            "Вместо системной шторки",
+            "Свайп сверху по всей ширине открывает эту панель. Уведомления — кнопкой внизу панели. " +
+                "Выключить можно там же, где включал. Если пишет «Настройка ограничена», открой сведения о приложении, " +
+                "меню ⋮ → «Разрешить ограниченные настройки».",
+            row(if (shade) "Заменяет системную ✓" else "Включить службу «Шторка вместо системной»",
+                if (shade) 0xFF34C759.toInt() else blue) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            },
+            row("Сведения о приложении", blue) {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            },
+        )
         root.section(
             "Тема", "Серая и тёмная не преломляют фон; ползунки стекла на них не действуют.",
             *Style.themes.mapIndexed { index, name ->

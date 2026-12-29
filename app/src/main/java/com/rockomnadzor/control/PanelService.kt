@@ -37,6 +37,7 @@ class PanelService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         windows = getSystemService(WindowManager::class.java)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("panel", "Пункт управления", NotificationManager.IMPORTANCE_MIN))
@@ -126,27 +127,9 @@ class PanelService : Service() {
         var floating = false
         val view = Handle(this, side, style, object : Handle.Events {
             override fun tap() = open()
-            override fun pullStart() {
-                pulled = 0f
-                open(true)
-            }
-
-            override fun pull(fraction: Float) {
-                pulled = fraction
-                panel?.follow(fraction)
-            }
-
-            override fun pullEnd(open: Boolean) {
-                pulled = null
-                if (panel != null) {
-                    panel?.settle(open)
-                } else if (!open) {
-                    // панель ещё не появилась и уже не нужна
-                    pending = false
-                    ui.removeCallbacks(withoutGlass)
-                    handle?.hidden = false
-                }
-            }
+            override fun pullStart() = this@PanelService.pullStart()
+            override fun pull(fraction: Float) = this@PanelService.pull(fraction)
+            override fun pullEnd(open: Boolean) = this@PanelService.pullEnd(open)
 
             override fun move(x: Float, y: Float) {
                 val view = handle ?: return
@@ -178,6 +161,28 @@ class PanelService : Service() {
         handle = view
         // служба могла перезапустить полоску, пока панель открыта
         view.hidden = panel != null
+    }
+
+    fun pullStart() {
+        pulled = 0f
+        open(true)
+    }
+
+    fun pull(fraction: Float) {
+        pulled = fraction
+        panel?.follow(fraction)
+    }
+
+    fun pullEnd(open: Boolean) {
+        pulled = null
+        if (panel != null) {
+            panel?.settle(open)
+        } else if (!open) {
+            // панель ещё не появилась и уже не нужна
+            pending = false
+            ui.removeCallbacks(withoutGlass)
+            handle?.hidden = false
+        }
     }
 
     private fun editHandle() {
@@ -271,6 +276,7 @@ class PanelService : Service() {
     }
 
     override fun onDestroy() {
+        instance = null
         hide()
         removeHandle()
         editor?.let { windows.removeView(it) }
@@ -281,6 +287,8 @@ class PanelService : Service() {
     companion object {
         const val OPEN = "open"
         const val EDIT = "handle"
+        var instance: PanelService? = null
+            private set
         const val LEFT = Geometry.LEFT
         const val RIGHT = Geometry.RIGHT
         const val TOP = Geometry.TOP
