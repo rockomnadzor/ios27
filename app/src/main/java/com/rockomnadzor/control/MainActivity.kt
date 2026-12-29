@@ -1,7 +1,9 @@
 package com.rockomnadzor.control
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.res.ColorStateList
 import android.app.StatusBarManager
 import android.content.ComponentName
@@ -13,6 +15,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -24,7 +27,7 @@ import android.widget.TextView
 import android.widget.Toast
 import rikka.shizuku.Shizuku
 
-/** Настройка: Shizuku, разрешения и ручка у края. */
+/** Настройка: разрешения и вид. */
 class MainActivity : Activity() {
     private lateinit var font: Typeface
     private val gray = 0xFF8E8E93.toInt()
@@ -184,50 +187,47 @@ class MainActivity : Activity() {
         }
         root.addView(label("Пункт управления", 30f, -1))
 
-        val state = when {
-            Shell.granted() -> "Shizuku подключён ✓"
-            Shell.running() -> "Дать доступ через Shizuku"
-            else -> "Открыть Shizuku"
-        }
-        root.section(
-            "Shizuku",
-            "Нужен, чтобы переключать Wi-Fi, Bluetooth, данные, авиарежим и яркость прямо из панели. " +
-                "Сначала запусти сам Shizuku (по беспроводной отладке или root), потом вернись сюда.",
-            row(state, if (Shell.granted()) 0xFF34C759.toInt() else blue) { connect() },
-        )
-
         val overlay = Settings.canDrawOverlays(this)
+        val shade = shadeOn()
+        val listener = getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(this, MediaListener::class.java))
+        val notify = checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
+        val bluetooth = checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED
+        val awake = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
         root.section(
-            "Панель", "",
-            row(if (overlay) "Поверх приложений разрешено ✓" else "Разрешить показ поверх приложений",
-                if (overlay) 0xFF34C759.toInt() else blue) {
+            "Разрешения",
+            "Галочка — уже выдано. С Shizuku почти всё выдаётся само, а ещё он нужен для переключателей и яркости " +
+                "(сначала запусти сам Shizuku). Если система пишет «Настройка ограничена», открой сведения о " +
+                "приложении, меню ⋮ → «Разрешить ограниченные настройки».",
+            permission("Shizuku", Shell.granted()) { connect() },
+            permission("Поверх приложений", overlay) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             },
-            row("Открыть пункт управления", blue) {
-                if (Settings.canDrawOverlays(this)) PanelService.start(this, PanelService.OPEN)
-                else Toast.makeText(this, "Сначала разреши показ поверх приложений", Toast.LENGTH_SHORT).show()
-            },
-            row("Добавить кнопку в шторку", blue) { addTile() },
-            row("Показывать, что играет (доступ)", blue) {
+            permission("Свайп сверху (спец. возможности)", shade) { enableShade(shade) },
+            permission("Доступ к уведомлениям и музыке", listener) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             },
-        )
-
-        val shade = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            .orEmpty().split(':')
-            .any { ComponentName.unflattenFromString(it) == ComponentName(this, ShadeService::class.java) }
-        root.section(
-            "Вместо системной шторки",
-            "Свайп сверху по всей ширине открывает эту панель. Уведомления — кнопкой внизу панели. " +
-                "Выключить можно там же, где включал. Если пишет «Настройка ограничена», открой сведения о приложении, " +
-                "меню ⋮ → «Разрешить ограниченные настройки».",
-            row(if (shade) "Заменяет системную ✓" else "Включить службу «Шторка вместо системной»",
-                if (shade) 0xFF34C759.toInt() else blue) {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            permission("Показ своего уведомления", notify) {
+                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
             },
+            permission("Bluetooth-устройства", bluetooth) {
+                requestPermissions(arrayOf("android.permission.BLUETOOTH_CONNECT"), 3)
+            },
+            permission("Работа в фоне без ограничений", awake) { stayAwake(awake) },
             row("Сведения о приложении", blue) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             },
+        )
+
+        root.section(
+            "Открытие",
+            "Свайп сверху слева — уведомления, сверху справа — пункт управления. Уведомление смахивается вбок, " +
+                "список закрывается свайпом вверх. В панели кнопка + включает редактирование, долгое нажатие " +
+                "раскрывает плитку.",
+            row("Открыть пункт управления", blue) { show(PanelService.OPEN) },
+            row("Открыть уведомления", blue) { show(PanelService.NOTICES) },
+            row("Добавить кнопку в шторку", blue) { addTile() },
         )
         root.section(
             "Тема", "Серая и тёмная не преломляют фон; ползунки стекла на них не действуют.",
@@ -238,24 +238,6 @@ class MainActivity : Activity() {
                     build()
                 }
             }.toTypedArray(),
-        )
-        root.section(
-            "Как открывать",
-            "Нажми на полоску или потяни её к центру экрана — панель пойдёт за пальцем. " +
-                "Задержи палец и веди, чтобы перенести полоску; задержи и отпусти, чтобы растянуть её. " +
-                "Ещё надёжнее кнопка в системной шторке. " +
-                "Кнопка + включает редактирование: элементы можно двигать, растягивать за дугу в углу, убирать и добавлять. " +
-                "Долгое нажатие раскрывает плитку. Свайп вверх или нажатие мимо закрывают панель, свайп вбок или значки справа листают страницы.",
-            toggle("Полоска у края", prefs.getBoolean("handle", true)) {
-                prefs.edit().putBoolean("handle", it).apply()
-                restart()
-            },
-            row("Переместить и растянуть полоску", blue) {
-                if (Settings.canDrawOverlays(this)) PanelService.start(this, PanelService.EDIT)
-                else Toast.makeText(this, "Сначала разреши показ поверх приложений", Toast.LENGTH_SHORT).show()
-            },
-            slider(Style.LENGTH), slider(Style.THICK), slider(Style.ALPHA),
-            choice("Цвет полоски", "hcolor", Style.handles.map { it.first to it.second }),
         )
 
         root.section(
@@ -290,11 +272,10 @@ class MainActivity : Activity() {
         root.section("Сброс", "",
             row("Вернуть вид по умолчанию", 0xFFFF453A.toInt()) {
                 val edit = prefs.edit()
-                (Style.glass + Style.shape + Style.motion + listOf(Style.LENGTH, Style.THICK, Style.ALPHA))
-                    .forEach { edit.remove(it.key) }
+                (Style.glass + Style.shape + Style.motion).forEach { edit.remove(it.key) }
                 (Style.flags + Style.REFRACTION).forEach { edit.remove(it.key) }
-                listOf("theme", "accent", "background", "entrance", "hcolor", "side", "hpos").forEach { edit.remove(it) }
-                edit.remove("left").apply()
+                listOf("theme", "accent", "background", "entrance").forEach { edit.remove(it) }
+                edit.apply()
                 restart()
                 build()
             },
@@ -316,14 +297,49 @@ class MainActivity : Activity() {
             })
         })
         window.decorView.setBackgroundColor(0xFF000000.toInt())
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED &&
-            !Shell.granted() && !asked
+    }
+
+    private fun permission(title: String, granted: Boolean, run: () -> Unit) =
+        row(if (granted) "$title  ✓" else "$title  ›", if (granted) 0xFF34C759.toInt() else blue, run)
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // после двух отказов система окно не показывает — тогда ведём в сведения о приложении
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_DENIED &&
+            !shouldShowRequestPermissionRationale(permissions[0])
         ) {
-            asked = true
-            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+        build()
+    }
+
+    private fun show(action: String) {
+        if (Settings.canDrawOverlays(this)) PanelService.start(this, action)
+        else Toast.makeText(this, "Сначала разреши показ поверх приложений", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun services() = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        .orEmpty().split(':').filter { it.isNotEmpty() }
+
+    private fun shadeOn() = services().any {
+        ComponentName.unflattenFromString(it) == ComponentName(this, ShadeService::class.java)
+    }
+
+    /** С Shizuku службу включаем сами, без него — ведём в настройки. */
+    private fun enableShade(on: Boolean) {
+        val settings = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        if (on || !Shell.granted()) return startActivity(settings)
+        val list = (services() + ComponentName(this, ShadeService::class.java).flattenToString()).joinToString(":")
+        Shell.run(this, "settings put secure enabled_accessibility_services '$list'; " +
+            "settings put secure accessibility_enabled 1") {
+            window.decorView.postDelayed({ if (shadeOn()) build() else startActivity(settings) }, 700)
         }
     }
 
-    private var asked = false
+    @SuppressLint("BatteryLife")
+    private fun stayAwake(on: Boolean) {
+        val intent = if (on) Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        else Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+        runCatching { startActivity(intent) }
+    }
 }

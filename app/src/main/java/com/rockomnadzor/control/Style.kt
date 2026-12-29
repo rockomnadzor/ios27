@@ -2,14 +2,12 @@ package com.rockomnadzor.control
 
 import android.content.Context
 
-/** Всё, что в панели и полоске можно настроить. */
+/** Всё, что в панели можно настроить. */
 class Style(context: Context) {
     private val prefs = PanelService.prefs(context)
 
     fun number(option: Option) = prefs.getInt(option.key, option.initial).coerceIn(option.min, option.max)
     fun flag(option: Flag) = prefs.getBoolean(option.key, option.initial)
-
-    val handleColor get() = handles.getOrElse(prefs.getInt("hcolor", 0)) { handles[0] }.second
 
     /** Значение в долях: 100 → 1.0. */
     fun part(option: Option) = number(option) / 100f
@@ -30,9 +28,6 @@ class Style(context: Context) {
         val SIZE = Option("size", "Размер панели", 75, 100, 100)
         val SPEED = Option("speed", "Скорость анимаций", 40, 250, 100)
         val BOUNCE = Option("bounce", "Упругость", 0, 100, 35)
-        val LENGTH = Option("hlen", "Длина полоски", 40, 600, 104, " dp")
-        val THICK = Option("hthick", "Толщина полоски", 3, 18, 6, " dp")
-        val ALPHA = Option("halpha", "Видимость полоски", 0, 100, 85)
 
         val REFRACTION = Flag("refraction", "Преломление стекла", true)
         val LABELS = Flag("labels", "Подписи под кнопками", false)
@@ -49,10 +44,6 @@ class Style(context: Context) {
         val backgrounds = listOf(
             "Графит" to 0x2A2624, "Чёрный" to 0x000000, "Синий" to 0x0B1A33,
             "Фиолетовый" to 0x221033, "Зелёный" to 0x0C2418, "Бордовый" to 0x2E0C12,
-        )
-        val handles = listOf(
-            "Белая" to 0xFFFFFF, "Чёрная" to 0x000000, "Синяя" to 0x0A84FF,
-            "Зелёная" to 0x34C759, "Розовая" to 0xFF375F, "Фиолетовая" to 0xBF5AF2,
         )
         const val LIQUID = 0
         const val GREY = 1

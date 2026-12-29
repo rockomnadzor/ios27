@@ -42,10 +42,6 @@ class ShadeService : AccessibilityService() {
         add()
     }
 
-    fun notifications() {
-        performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-    }
-
     @SuppressLint("InternalInsetResource", "DiscouragedApi")
     private fun height(): Int {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
@@ -75,12 +71,14 @@ class ShadeService : AccessibilityService() {
         strip = null
     }
 
-    /** Ведёт панель за пальцем так же, как полоска у края. */
+    /** Ведёт за пальцем пункт управления или уведомления. */
     @SuppressLint("ClickableViewAccessibility")
     private class Strip(context: Context) : View(context) {
         private val d = resources.displayMetrics.density
         private var startY = 0f
         private var pulling = false
+        /** Жест начат в левой половине: тянем уведомления, в правой — пункт управления. */
+        private var notices = false
         private var fraction = 0f
         private var velocity: VelocityTracker? = null
 
@@ -89,6 +87,7 @@ class ShadeService : AccessibilityService() {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startY = event.rawY
+                    notices = event.x < width / 2f
                     pulling = false
                     fraction = 0f
                     velocity?.recycle()
@@ -97,7 +96,8 @@ class ShadeService : AccessibilityService() {
                 MotionEvent.ACTION_MOVE -> {
                     if (!pulling && down > 8 * d) {
                         pulling = true
-                        PanelService.instance?.pullStart() ?: PanelService.start(context, PanelService.OPEN)
+                        PanelService.instance?.pullStart(notices)
+                            ?: PanelService.start(context, if (notices) PanelService.NOTICES else PanelService.OPEN)
                     }
                     if (pulling) {
                         fraction = (down / (240 * d)).coerceIn(0f, 1f)

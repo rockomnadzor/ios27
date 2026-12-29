@@ -8,9 +8,36 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 
-/** Нужен только для доступа к тому, что сейчас играет. Уведомления не читаются. */
-class MediaListener : NotificationListenerService()
+/** Даёт список уведомлений и то, что сейчас играет. Ничего из этого не сохраняется и никуда не уходит. */
+class MediaListener : NotificationListenerService() {
+    override fun onListenerConnected() {
+        instance = this
+        changed?.invoke()
+    }
+
+    override fun onListenerDisconnected() {
+        instance = null
+        changed?.invoke()
+    }
+
+    override fun onNotificationPosted(source: StatusBarNotification?) {
+        changed?.invoke()
+    }
+
+    override fun onNotificationRemoved(source: StatusBarNotification?) {
+        changed?.invoke()
+    }
+
+    companion object {
+        /** Не null, пока система держит службу подключённой. */
+        var instance: MediaListener? = null
+            private set
+        /** Открытый список уведомлений подписывается сюда; вызывается в главном потоке. */
+        var changed: (() -> Unit)? = null
+    }
+}
 
 class NowPlaying(val title: String, val artist: String, val art: Bitmap?, val playing: Boolean) {
     companion object {

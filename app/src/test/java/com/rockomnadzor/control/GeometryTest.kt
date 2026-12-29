@@ -4,20 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GeometryTest {
-    @Test fun nearestEdgeWins() {
-        assertEquals(Geometry.LEFT, Geometry.edge(10f, 900f, 1080f, 2400f))
-        assertEquals(Geometry.RIGHT, Geometry.edge(1000f, 900f, 1080f, 2400f))
-        assertEquals(Geometry.TOP, Geometry.edge(500f, 40f, 1080f, 2400f))
-        assertEquals(Geometry.BOTTOM, Geometry.edge(500f, 2300f, 1080f, 2400f))
-    }
-
-    @Test fun handleStaysOnScreen() {
-        assertEquals(0, Geometry.offset(0f, 1000, 300))
-        assertEquals(700, Geometry.offset(1f, 1000, 300))
-        assertEquals(350, Geometry.offset(0.5f, 1000, 300))
-        assertEquals(0, Geometry.offset(0.5f, 100, 300))
-    }
-
     @Test fun scanResultsAreParsed() {
         val output = """
                 BSSID              Frequency      RSSI           Age(sec)     SSID                                 Flags

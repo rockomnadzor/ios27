@@ -12,8 +12,9 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- чтобы показать список приложений для ярлыков -->
+    <!-- чтобы показать список приложений для ярлыков и значки в уведомлениях -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -44,7 +45,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Control panel overlay opened by the user from a screen edge" />
+                android:value="Control panel overlay opened by the user with a swipe from the top" />
         </service>
         <service
             android:name=".PanelTile"
@@ -59,7 +60,7 @@
         <service
             android:name=".MediaListener"
             android:exported="true"
-            android:label="Пункт управления: что играет"
+            android:label="Пункт управления: уведомления и музыка"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

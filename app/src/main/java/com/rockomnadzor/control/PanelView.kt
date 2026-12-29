@@ -51,7 +51,7 @@ import kotlin.math.sqrt
 
 /** Пункт управления. Всё рисуется в макете 736×1308. */
 @SuppressLint("ViewConstructor")
-class PanelView(context: Context, private val close: () -> Unit) : View(context) {
+class PanelView(context: Context, private val close: () -> Unit) : View(context), Sheet {
     private enum class Form { CIRCLE, PILL, CARD, BARE, SLIDER }
 
     private class Item(
@@ -205,12 +205,9 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private var layout = Grid.parse(PanelService.prefs(context).getString("layout", null))
     private var items = layout.flatMap { parts(it.key) } + others
     /** Кнопки над плитками: редактирование и выключение. */
-    private val tops = (if (style.flag(Style.BUTTONS)) {
+    private val tops = if (style.flag(Style.BUTTONS)) {
         listOf(circle("edit", 103f, 40f, 32f, 0f), circle("power", 633f, 40f, 32f, 0f))
-    } else emptyList()) + listOfNotNull(
-        // системная шторка перехвачена, поэтому к уведомлениям ведёт своя кнопка
-        ShadeService.instance?.let { Item("notify", RectF(218f, 1200f, 518f, 1272f), 0) },
-    )
+    } else emptyList()
     private var editing = false
     private var dragging: Place? = null
     private var resizing: String? = null
@@ -247,14 +244,14 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
     private fun resist(distance: Float, limit: Float) = distance * limit / (limit + abs(distance) * 2f)
 
     /** Палец тянет панель с полоски: [fraction] от 0 (не видно) до 1 (открыта). */
-    fun follow(fraction: Float) {
+    override fun follow(fraction: Float) {
         following = true
         followTo = fraction.coerceIn(0f, 1f)
         animateNow()
     }
 
     /** Палец отпущен: доехать до конца или уехать обратно. */
-    fun settle(open: Boolean) {
+    override fun settle(open: Boolean) {
         following = false
         if (!open) dismiss() else animateNow()
     }
@@ -523,10 +520,6 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
             "page0", "page1", "page2" -> turn(item.id.last() - '0')
             "edit" -> startEdit()
             "power" -> powerMenu()
-            "notify" -> {
-                dismiss()
-                Handler(Looper.getMainLooper()).postDelayed({ ShadeService.instance?.notifications() }, 350)
-            }
             "plane" -> flip(item, "cmd connectivity airplane-mode enable", "cmd connectivity airplane-mode disable")
             "wifi" -> flip(item, "svc wifi enable", "svc wifi disable")
             "cell" -> flip(item, "svc data enable", "svc data disable")
@@ -998,10 +991,10 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         }
     }
 
-    var blurred = false
+    override var blurred = false
 
     /** Снимок того, что было под панелью. Без него остаётся простое полупрозрачное стекло. */
-    var backdrop: Glass? = null
+    override var backdrop: Glass? = null
         set(value) {
             field = value
             lens = if (value != null && android.os.Build.VERSION.SDK_INT >= 33) {
@@ -1247,10 +1240,7 @@ class PanelView(context: Context, private val close: () -> Unit) : View(context)
         paint.strokeWidth = 4f
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = -1
-        if (item.id == "notify") {
-            paint.style = Paint.Style.FILL
-            label(canvas, "Уведомления", x, y + 10f, 28f, -1, 600, Paint.Align.CENTER)
-        } else if (item.id == "edit") {
+        if (item.id == "edit") {
             canvas.drawLine(x - 12f, y, x + 12f, y, paint)
             canvas.drawLine(x, y - 12f, x, y + 12f, paint)
         } else {
