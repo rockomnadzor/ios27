@@ -288,7 +288,7 @@ class NoticesView(context: Context, private val close: () -> Unit) : View(contex
         canvas.translate(0f, slide)
         world.setTranslate(0f, slide)
         val alpha = (255 * shown).toInt()
-        if (cards.none { !it.gone }) {
+        if (cards.isEmpty()) {
             empty(canvas, alpha)
         } else {
             var removed = false
@@ -303,7 +303,11 @@ class NoticesView(context: Context, private val close: () -> Unit) : View(contex
                 if (y > height || y + card.height < 0 || (card.gone && abs(card.side) >= width)) continue
                 drawCard(canvas, card, y, alpha)
             }
-            if (removed) cards = cards.filterNot { it.gone && abs(it.sideTo - it.side) <= 0.5f }
+            if (removed) {
+                cards = cards.filterNot { it.gone && abs(it.sideTo - it.side) <= 0.5f }
+                // ещё кадр: после последней карточки надо нарисовать «Нет уведомлений»
+                moving = true
+            }
         }
         header(canvas, alpha)
         canvas.restore()
@@ -547,12 +551,16 @@ class NoticesView(context: Context, private val close: () -> Unit) : View(contex
         if (clearBox.contains(x, y)) {
             buzz()
             cards.filter { it.clearable && !it.gone }.forEachIndexed { index, card ->
-                // уезжают лесенкой
-                postDelayed({ swipeAway(card); animateNow() }, index * 45L)
+                // уезжают лесенкой; к своей очереди карточка могла обновиться, поэтому ищем по ключу
+                val key = card.key
+                postDelayed({
+                    cards.firstOrNull { it.key == key }?.let { swipeAway(it) }
+                    animateNow()
+                }, index * 45L)
             }
             return
         }
-        if (cards.none { !it.gone } && y in listTop..(listTop + 86 * d) && x in margin..(margin + span)) {
+        if (cards.isEmpty() && y in listTop..(listTop + 86 * d) && x in margin..(margin + span)) {
             if (!allowed()) {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
