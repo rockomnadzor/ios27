@@ -1,0 +1,37 @@
+name: Build Semax
+
+on:
+  push:
+    branches: [semax]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build
+        run: |
+          set -o pipefail
+          mkdir -p out
+          gradle assembleDebug --stacktrace 2>&1 | tee out/build.log
+      - name: Publish result branch
+        if: always()
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk out/semax.apk || true
+          cd out
+          git init -q -b build-semax
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add -A
+          git commit -qm "Build ${GITHUB_RUN_NUMBER}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" build-semax
