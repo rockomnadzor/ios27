@@ -17,20 +17,8 @@ jobs:
         run: |
           mkdir out; cd out
           {
-            echo "== overall"
-            curl -sS -m 40 -w '\nHTTP %{http_code}\n' https://backapi.rustore.ru/applicationData/overallInfo/ru.oneme.app | head -c 3000
+            curl -sS -m 40 -i -H 'User-Agent: Mozilla/5.0' -H 'Accept: application/json' https://backapi.rustore.ru/applicationData/overallInfo/ru.oneme.app | head -c 3000
             echo
-            ID=$(curl -s -m 40 https://backapi.rustore.ru/applicationData/overallInfo/ru.oneme.app | jq -r .body.appId)
-            for v in "" v2/; do
-              echo "== link $v $ID"
-              curl -sS -m 40 -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d "{\"appId\":$ID,\"firstInstall\":true,\"sdkVersion\":35,\"supportedAbis\":[\"arm64-v8a\"],\"screenDensity\":480,\"withoutSplits\":true}" https://backapi.rustore.ru/applicationData/${v}download-link | head -c 1500
-              echo
-            done
-            echo "== npatch"
-            gh release download --repo 7723mod/NPatch --pattern '*.jar'
-            ls -l
-            java -jar "$(ls *.jar | head -1)" --help 2>&1 | head -60
-            rm -f *.jar
           } > probe.log 2>&1 || true
           git init -q -b build-semax-apk
           git config user.name github-actions
