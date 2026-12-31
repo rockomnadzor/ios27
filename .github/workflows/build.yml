@@ -1,0 +1,62 @@
+name: Build Semax Gram
+
+on:
+  push:
+    branches: [tg]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.2"
+      - name: Get Telegram sources
+        run: |
+          git init -q tg
+          cd tg
+          git remote add origin https://github.com/DrKLO/Telegram
+          git fetch -q --depth 1 origin 6121048fa20114a8a44534ffad0758a5587be63d
+          git checkout -q FETCH_HEAD
+          git submodule update --init --recursive --depth 1 -q
+          python3 ../patch.py .
+      - name: Install SDK parts
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+      - name: Build
+        run: |
+          set -o pipefail
+          mkdir -p out
+          cd tg
+          gradle :TMessagesProj_App:assembleAfatRelease --stacktrace 2>&1 | tee ../out/build.log
+      - name: Publish result branch
+        if: always()
+        run: |
+          APK=$(find tg/TMessagesProj_App/build/outputs/apk -name '*.apk' | head -1)
+          if [ -n "$APK" ]; then split -b 90m "$APK" out/semaxgram.apk.part-; fi
+          tail -c 200000 out/build.log > out/tail.log || true
+          rm -f out/build.log
+          df -h . >> out/tail.log
+          cd out
+          git init -q -b build-tg
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add -A
+          git commit -qm "Build ${GITHUB_RUN_NUMBER}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" build-tg
