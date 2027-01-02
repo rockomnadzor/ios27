@@ -90,6 +90,44 @@ class LinksTest {
         java.io.File(dir, "config-awg.json").writeText(Links.config(awg, 3, false))
     }
 
+    private fun outbound(protocol: String, settings: String, stream: String) =
+        """{"protocol":"$protocol","tag":"proxy","settings":$settings,"streamSettings":$stream}"""
+
+    /** Ответ панели клиентам Happ и Incy; те же серверы, что у тестовых ссылок. */
+    @Test fun xrayJsonSubscription() {
+        val id = "11111111-2222-3333-4444-555555555555"
+        val reality = samples("vless").getJSONObject("reality-opts").getString("public-key")
+        val vless = outbound("vless",
+            """{"vnext":[{"address":"127.0.0.1","port":20001,"users":[{"id":"$id","flow":"xtls-rprx-vision","encryption":"none"}]}]}""",
+            """{"network":"raw","security":"reality","realitySettings":{"serverName":"www.microsoft.com","publicKey":"$reality","shortId":"abcd","fingerprint":"chrome"}}""")
+        val hysteria = outbound("hysteria", """{"version":2,"address":"127.0.0.1","port":20003}""",
+            """{"network":"hysteria","security":"tls","tlsSettings":{"serverName":"test.local","allowInsecure":true},"hysteriaSettings":{"version":2,"auth":"secret"},"finalmask":{"udp":[{"type":"salamander","settings":{"password":"mask"}}]}}""")
+        val direct = """{"protocol":"freedom","tag":"direct"}"""
+        val found = Links.parse(
+            """[{"remarks":"Xray","dns":{"servers":["https://1.1.1.1/dns-query"]},"outbounds":[$vless,$direct]},
+                {"remarks":"Hy","outbounds":[$hysteria,$direct]}]""",
+        )
+        assertEquals(listOf("Xray", "Hy"), found.map { it.name })
+        assertEquals("mask", found[1].proxy.getString("obfs-password"))
+        val dir = java.io.File("build/samples").apply { mkdirs() }
+        java.io.File(dir, "ping-xray-vless.json").writeText(found[0].proxy.put("name", "xv").toString())
+        java.io.File(dir, "ping-xray-hysteria2.json").writeText(found[1].proxy.put("name", "xh").toString())
+    }
+
+    private fun samples(name: String): JSONObject {
+        samplesForTheCore()
+        return JSONObject(java.io.File("build/samples/ping-$name.json").readText())
+    }
+
+    @Test fun userAgents() {
+        assertTrue(Agent.userAgent("happ", "", "seed").startsWith("Happ/4.7.1/Android/"))
+        assertTrue(Agent.userAgent("incy", "", "seed").startsWith("INCY/"))
+        assertEquals("ab", Agent.userAgent("custom", "a\r\nb", "seed"))
+        assertEquals(16, Agent.hwid("happ", "seed").length)
+        assertEquals(36, Agent.hwid("incy", "seed").length)
+        assertEquals(Agent.hwid("happ", "seed"), Agent.hwid("happ", "seed"))
+    }
+
     @Test fun rubbishIsIgnored() {
         assertTrue(Links.parse("hello").isEmpty())
         assertTrue(Links.parse("vless://broken").size <= 1)

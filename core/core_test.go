@@ -89,7 +89,7 @@ func TestConnect(t *testing.T) {
 	}
 	defer executor.Shutdown()
 	time.Sleep(time.Second)
-	for _, name := range []string{"vless", "trojan", "hysteria2"} {
+	for _, name := range []string{"vless", "trojan", "hysteria2", "xray-vless", "xray-hysteria2"} {
 		proxy, err := os.ReadFile(samples + "ping-" + name + ".json")
 		if err != nil {
 			t.Fatal(err)

@@ -18,7 +18,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import core.Core
@@ -41,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var up: TextView
     private lateinit var list: LinearLayout
     private var check = ""
+    private var applied = ""
     private var last = Tunnel.State.OFF
 
     private fun dp(v: Int) = (v * d).toInt()
@@ -67,6 +67,11 @@ class MainActivity : Activity() {
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(text("Semax VPN", 28f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(text("⚙", 22f).apply {
+            gravity = Gravity.CENTER
+            background = card()
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(10) })
         header.addView(text("+", 28f).apply {
             gravity = Gravity.CENTER
             background = card()
@@ -112,19 +117,6 @@ class MainActivity : Activity() {
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(list)
 
-        page.addView(Switch(this).apply {
-            text = "Российские сайты напрямую"
-            textSize = 15f
-            setTextColor(-1)
-            background = card()
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            isChecked = store.directRu
-            setOnCheckedChangeListener { _, value ->
-                store.directRu = value
-                reconnect()
-            }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-
         aurora = Aurora(this)
         val scroll = ScrollView(this).apply {
             addView(page)
@@ -145,6 +137,13 @@ class MainActivity : Activity() {
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         incoming(intent)
+        applied = store.tunnelSettings
+        if (savedInstanceState == null) {
+            if (store.autoUpdate) store.subscriptions.forEach { subscribe(it) }
+            if (store.autoConnect && Tunnel.state == Tunnel.State.OFF &&
+                store.servers().any { it.id == store.selected } && VpnService.prepare(this) == null
+            ) Tunnel.start(this)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -164,6 +163,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Tunnel.changed = { render() }
+        if (applied != store.tunnelSettings) {
+            applied = store.tunnelSettings
+            reconnect()
+        }
         render()
         main.post(tick)
     }
@@ -352,7 +355,15 @@ class MainActivity : Activity() {
                 val connection = URL(address).openConnection() as HttpURLConnection
                 connection.connectTimeout = 15000
                 connection.readTimeout = 15000
-                connection.setRequestProperty("User-Agent", "v2rayNG/1.10 SemaxVPN/1.0")
+                val kind = store.agent
+                connection.setRequestProperty("User-Agent", Agent.userAgent(kind, store.customAgent, store.seed))
+                // панели с лимитом устройств без этих заголовков отдают пустую подписку
+                if (store.sendHwid && (kind == Agent.HAPP || kind == Agent.INCY)) {
+                    connection.setRequestProperty("x-hwid", Agent.hwid(kind, store.seed))
+                    connection.setRequestProperty("x-device-os", "Android")
+                    connection.setRequestProperty("x-ver-os", Build.VERSION.RELEASE)
+                    connection.setRequestProperty("x-device-model", Build.MODEL.filter { it.code in 32..126 })
+                }
                 Links.parse(connection.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))
             }
             main.post {

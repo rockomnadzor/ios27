@@ -40,9 +40,11 @@ class Tunnel : VpnService() {
             if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
             // ядро живёт в этом процессе: исключаем себя, чтобы его соединения не зациклились
             builder.addDisallowedApplication(packageName)
+            // удалённые с телефона приложения пропускаем
+            store.bypass.forEach { runCatching { builder.addDisallowedApplication(it) } }
             val tun = builder.establish() ?: error("Нет разрешения на VPN")
             val fd = tun.detachFd()
-            Core.start(filesDir.absolutePath, Links.config(server.proxy, fd, store.directRu), fd.toLong())
+            Core.start(filesDir.absolutePath, Links.config(server.proxy, fd, store.directRu, store.dns), fd.toLong())
             since = SystemClock.elapsedRealtime()
             set(State.ON, "")
         } catch (e: Throwable) {

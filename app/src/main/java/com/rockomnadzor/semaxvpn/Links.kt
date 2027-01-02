@@ -28,6 +28,7 @@ object Links {
         val text = input.trim().removePrefix("\uFEFF")
         if (text.isEmpty()) return emptyList()
         if (text.contains("[Interface]", true)) return listOfNotNull(runCatching { conf(text) }.getOrNull())
+        if (text.startsWith("[") || text.startsWith("{")) return runCatching { xray(text) }.getOrDefault(emptyList())
         if (!text.contains("://")) {
             val decoded = base64(text) ?: return emptyList()
             return if (decoded.contains("://") || decoded.contains("[Interface]")) parse(decoded) else emptyList()
@@ -44,6 +45,81 @@ object Links {
             }.getOrNull()
         }.toList()
     }
+
+    /** Подписка в виде конфигов Xray (так панели отвечают клиентам Happ и Incy). */
+    private fun xray(text: String): List<Parsed> {
+        val configs = if (text.startsWith("[")) JSONArray(text) else JSONArray().put(JSONObject(text))
+        return (0 until configs.length()).flatMap { index ->
+            val config = configs.optJSONObject(index) ?: return@flatMap emptyList()
+            val outbounds = config.optJSONArray("outbounds") ?: return@flatMap emptyList()
+            val found = (0 until outbounds.length()).mapNotNull { i ->
+                runCatching { xrayLink(outbounds.getJSONObject(i))?.let { parse(it).singleOrNull() } }.getOrNull()
+            }
+            val name = config.optString("remarks")
+            if (name.isEmpty()) found
+            else found.mapIndexed { i, it -> Parsed(if (found.size > 1) "$name ${i + 1}" else name, it.proxy) }
+        }
+    }
+
+    /** Переводит один outbound в обычную ссылку, чтобы разбирать всё в одном месте. */
+    private fun xrayLink(out: JSONObject): String? {
+        val protocol = out.optString("protocol")
+        if (protocol !in listOf("vless", "trojan", "hysteria")) return null
+        val settings = out.getJSONObject("settings")
+        val node = settings.optJSONArray("vnext")?.getJSONObject(0)
+            ?: settings.optJSONArray("servers")?.getJSONObject(0) ?: settings
+        val user = node.optJSONArray("users")?.getJSONObject(0) ?: node
+        val stream = out.optJSONObject("streamSettings") ?: JSONObject()
+        val security = stream.optString("security")
+        val tls = stream.optJSONObject(if (security == "reality") "realitySettings" else "tlsSettings") ?: JSONObject()
+        val query = LinkedHashMap<String, String>()
+        fun put(key: String, value: String?) {
+            if (!value.isNullOrEmpty()) query[key] = value
+        }
+        put("sni", tls.optString("serverName"))
+        put("alpn", tls.optJSONArray("alpn")?.let { a -> (0 until a.length()).joinToString(",") { a.getString(it) } })
+        if (tls.optBoolean("allowInsecure")) put(if (protocol == "hysteria") "insecure" else "allowInsecure", "1")
+        val secret: String
+        if (protocol == "hysteria") {
+            val own = stream.optJSONObject("hysteriaSettings") ?: JSONObject()
+            if (own.optInt("version", settings.optInt("version", 2)) != 2) return null
+            secret = own.optString("auth")
+            val mask = stream.optJSONObject("finalmask")
+            val masks = mask?.optJSONArray("udp") ?: stream.optJSONArray("udpmasks")
+            for (i in 0 until (masks?.length() ?: 0)) {
+                val item = masks!!.getJSONObject(i)
+                if (item.optString("type") == "salamander") {
+                    put("obfs", "salamander")
+                    put("obfs-password", item.optJSONObject("settings")?.optString("password"))
+                }
+            }
+            put("mport", own.optJSONObject("udphop")?.optString("port")
+                ?: mask?.optJSONObject("quicParams")?.optJSONObject("udpHop")?.optString("ports"))
+        } else {
+            secret = if (protocol == "vless") user.getString("id") else node.getString("password")
+            put("security", security)
+            put("flow", user.optString("flow"))
+            if (protocol == "vless") put("encryption", user.optString("encryption"))
+            put("pbk", tls.optString("publicKey").ifEmpty { tls.optString("password") })
+            put("sid", tls.optString("shortId"))
+            put("fp", tls.optString("fingerprint"))
+            val network = stream.optString("network", "tcp")
+            put("type", if (network == "splithttp") "xhttp" else network)
+            val transport = stream.optJSONObject("${network}Settings")
+            if (transport != null) {
+                put("path", transport.optString("path"))
+                put("host", transport.optString("host").ifEmpty { transport.optJSONObject("headers")?.optString("Host") ?: "" })
+                put("serviceName", transport.optString("serviceName"))
+                put("mode", transport.optString("mode"))
+            }
+        }
+        val address = node.getString("address").let { if (':' in it) "[$it]" else it }
+        val scheme = if (protocol == "hysteria") "hy2" else protocol
+        val tail = query.entries.joinToString("&") { "${it.key}=${encode(it.value)}" }
+        return "$scheme://${encode(secret)}@$address:${node.getInt("port")}?$tail"
+    }
+
+    private fun encode(value: String) = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun base64(value: String): String? = runCatching {
         val clean = value.filterNot { it.isWhitespace() }.replace('-', '+').replace('_', '/').trimEnd('=')
@@ -234,8 +310,13 @@ object Links {
         error("в ключе нет настроек AmneziaWG")
     }
 
+    val DNS = linkedMapOf(
+        "auto" to listOf("1.1.1.1", "8.8.8.8"), "cloudflare" to listOf("1.1.1.1"), "google" to listOf("8.8.8.8"),
+        "adguard" to listOf("94.140.14.14"), "quad9" to listOf("9.9.9.9"),
+    )
+
     /** Конфиг ядра: весь трафик туннеля идёт в выбранный сервер. */
-    fun config(server: JSONObject, fd: Int, directRu: Boolean): String {
+    fun config(server: JSONObject, fd: Int, directRu: Boolean, resolver: String = "auto"): String {
         val proxy = JSONObject(server.toString()).put("name", "PROXY")
         val rules = mutableListOf<String>()
         for (net in listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16")) {
@@ -255,7 +336,7 @@ object Links {
             .put("fake-ip-range", "198.18.0.1/16")
             .put("default-nameserver", JSONArray().put("77.88.8.8").put("8.8.8.8"))
             .put("proxy-server-nameserver", JSONArray().put("77.88.8.8").put("8.8.8.8"))
-            .put("nameserver", JSONArray().put("https://1.1.1.1/dns-query#PROXY").put("https://8.8.8.8/dns-query#PROXY"))
+            .put("nameserver", JSONArray((DNS[resolver] ?: DNS.getValue("auto")).map { "https://$it/dns-query#PROXY" }))
             .put("direct-nameserver", JSONArray().put("77.88.8.8"))
         return JSONObject().put("mode", "rule").put("log-level", "warning").put("ipv6", true)
             .put("find-process-mode", "off")
