@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -36,11 +37,12 @@ class Tunnel : VpnService() {
             val builder = Builder().setSession(server.name).setMtu(1500)
                 .addAddress("198.18.0.1", 30).addDnsServer("198.18.0.2").addRoute("0.0.0.0", 0)
                 .addAddress("fdfe:dcba:9876::1", 126).addRoute("::", 0)
-                .setMetered(false)
+            if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
             // ядро живёт в этом процессе: исключаем себя, чтобы его соединения не зациклились
             builder.addDisallowedApplication(packageName)
             val tun = builder.establish() ?: error("Нет разрешения на VPN")
-            Core.start(filesDir.absolutePath, Links.config(server.proxy, tun.detachFd(), store.directRu))
+            val fd = tun.detachFd()
+            Core.start(filesDir.absolutePath, Links.config(server.proxy, fd, store.directRu), fd.toLong())
             since = SystemClock.elapsedRealtime()
             set(State.ON, "")
         } catch (e: Throwable) {
@@ -74,7 +76,7 @@ class Tunnel : VpnService() {
             .createNotificationChannel(NotificationChannel("vpn", "Соединение", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val off = PendingIntent.getService(this, 1, Intent(this, Tunnel::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, "vpn").setSmallIcon(R.drawable.icon).setContentTitle("Semax VPN")
+        return Notification.Builder(this, "vpn").setSmallIcon(R.drawable.notify).setContentTitle("Semax VPN")
             .setContentText("Соединение включено").setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Отключить", off).build())
             .build()

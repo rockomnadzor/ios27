@@ -68,6 +68,28 @@ class LinksTest {
         assertEquals("MATCH,PROXY", rules.getString(rules.length() - 1))
     }
 
+    /** Образцы для проверки ядром: их читает core/core_test.go. */
+    @Test fun samplesForTheCore() {
+        val dir = java.io.File("build/samples").apply { mkdirs() }
+        val id = "11111111-2222-3333-4444-555555555555"
+        val links = mapOf(
+            "vless" to "vless://$id@127.0.0.1:20001?security=reality&pbk=YdpcEqtLz8t_hqYpRpnYDr0PIriHdg93TKzWdJaKRis&sid=abcd&sni=www.microsoft.com&flow=xtls-rprx-vision&type=tcp",
+            "trojan" to "trojan://secret@127.0.0.1:20002?sni=test.local&allowInsecure=1",
+            "hysteria2" to "hy2://secret@127.0.0.1:20003?sni=test.local&insecure=1&obfs=salamander&obfs-password=mask",
+        )
+        for ((name, link) in links) {
+            val proxy = Links.parse(link).single().proxy
+            java.io.File(dir, "ping-$name.json").writeText(JSONObject(proxy.toString()).put("name", name).toString())
+            java.io.File(dir, "config-$name.json").writeText(Links.config(proxy, 3, true))
+        }
+        val awg = Links.parse(
+            "[Interface]\nPrivateKey = kO42CtPWfULggtIYXEfvGy2zSaNFRrnm50XmiNNYk2E=\nAddress = 10.8.1.2/32\nDNS = 1.1.1.1\nJc = 4\nJmin = 40\nJmax = 70\n" +
+                "S1 = 50\nS2 = 100\nH1 = 11\nH2 = 22\nH3 = 33\nH4 = 44\n" +
+                "[Peer]\nPublicKey = ZcYxcnLvgpsfaBu+MRE7PR0UPguRWfZy9Zukg4p4+gs=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 1.2.3.4:51820\nPersistentKeepalive = 25",
+        ).single().proxy
+        java.io.File(dir, "config-awg.json").writeText(Links.config(awg, 3, false))
+    }
+
     @Test fun rubbishIsIgnored() {
         assertTrue(Links.parse("hello").isEmpty())
         assertTrue(Links.parse("vless://broken").size <= 1)

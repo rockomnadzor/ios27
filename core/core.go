@@ -4,6 +4,7 @@ package core
 import (
 	"context"
 	"errors"
+	"syscall"
 	"time"
 
 	"github.com/metacubex/mihomo/adapter"
@@ -17,12 +18,16 @@ import (
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
-// Start запускает ядро с конфигом; дескриптор TUN записан в самом конфиге.
-func Start(home string, config string) error {
+// Start запускает ядро с конфигом; fd — дескриптор TUN, он же записан в конфиге.
+func Start(home string, config string, fd int) error {
 	constant.SetHomeDir(home)
-	if err := hub.Parse([]byte(config)); err != nil {
+	parsed, err := executor.ParseWithBytes([]byte(config))
+	if err != nil {
+		// иначе интерфейс VPN останется открытым и отрежет интернет
+		_ = syscall.Close(fd)
 		return err
 	}
+	hub.ApplyConfig(parsed)
 	if !listener.LastTunConf.Enable {
 		Stop()
 		return errors.New("не удалось поднять туннель")

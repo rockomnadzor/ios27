@@ -43,6 +43,11 @@ jobs:
         run: |
           set -o pipefail
           gradle testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee out/build.log
+      - name: Check the core with real connections
+        run: |
+          set -o pipefail
+          cd core
+          go test -v -tags with_gvisor -ldflags=-checklinkname=0 . 2>&1 | tee ../out/test.log
       - name: Publish result branch
         if: always()
         run: |
