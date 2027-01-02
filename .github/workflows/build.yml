@@ -1,0 +1,56 @@
+name: Build Semax VPN
+
+on:
+  push:
+    branches: [vpn]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build core
+        run: |
+          set -o pipefail
+          mkdir -p out app/libs
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          (
+            cd core
+            go get golang.org/x/mobile/bind@latest
+            go mod tidy
+            go get golang.org/x/mobile/bind
+            go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+            gomobile init
+            gomobile bind -target=android/arm64 -androidapi 26 -trimpath -tags "cmfa,with_gvisor" \
+              -ldflags "-s -w -checklinkname=0" -o ../app/libs/core.aar .
+          ) 2>&1 | tee out/core.log
+      - name: Build app
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee out/build.log
+      - name: Publish result branch
+        if: always()
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk out/semaxvpn.apk || true
+          cd out
+          git init -q -b build-vpn
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add -A
+          git commit -qm "Build ${GITHUB_RUN_NUMBER}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" build-vpn
