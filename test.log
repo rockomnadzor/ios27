@@ -1,0 +1,44 @@
+=== RUN   TestConfigs
+time="2027-01-02T07:39:06.441133344Z" level=info msg="Start initial configuration in progress"
+time="2027-01-02T07:39:06.441384076Z" level=info msg="Geodata Loader mode: memconservative"
+time="2027-01-02T07:39:06.441394251Z" level=info msg="Geosite Matcher implementation: succinct"
+time="2027-01-02T07:39:06.441536281Z" level=info msg="Initial configuration complete, total time: 0ms"
+time="2027-01-02T07:39:06.441726653Z" level=info msg="Start initial configuration in progress"
+time="2027-01-02T07:39:06.450072805Z" level=info msg="Geodata Loader mode: memconservative"
+time="2027-01-02T07:39:06.450086265Z" level=info msg="Geosite Matcher implementation: succinct"
+time="2027-01-02T07:39:06.450215386Z" level=info msg="Initial configuration complete, total time: 8ms"
+time="2027-01-02T07:39:06.450400510Z" level=info msg="Start initial configuration in progress"
+time="2027-01-02T07:39:06.450479577Z" level=info msg="Geodata Loader mode: memconservative"
+time="2027-01-02T07:39:06.450504178Z" level=info msg="Geosite Matcher implementation: succinct"
+time="2027-01-02T07:39:06.450609013Z" level=info msg="Initial configuration complete, total time: 0ms"
+time="2027-01-02T07:39:06.450733257Z" level=info msg="Start initial configuration in progress"
+time="2027-01-02T07:39:06.450810001Z" level=info msg="Geodata Loader mode: memconservative"
+time="2027-01-02T07:39:06.450814467Z" level=info msg="Geosite Matcher implementation: succinct"
+time="2027-01-02T07:39:06.450865543Z" level=info msg="Initial configuration complete, total time: 0ms"
+--- PASS: TestConfigs (0.01s)
+=== RUN   TestConnect
+time="2027-01-02T07:39:06.451550346Z" level=info msg="Start initial configuration in progress"
+time="2027-01-02T07:39:06.451752996Z" level=info msg="Geodata Loader mode: memconservative"
+time="2027-01-02T07:39:06.451792730Z" level=info msg="Geosite Matcher implementation: succinct"
+time="2027-01-02T07:39:06.451885968Z" level=info msg="Initial configuration complete, total time: 0ms"
+time="2027-01-02T07:39:06.451965396Z" level=info msg="Sniffer is closed"
+time="2027-01-02T07:39:06.452148928Z" level=info msg="Vless[v] proxy listening at: 127.0.0.1:20001"
+time="2027-01-02T07:39:06.452272090Z" level=info msg="Trojan[t] proxy listening at: 127.0.0.1:20002"
+time="2027-01-02T07:39:06.452387651Z" level=info msg="Hysteria2[h] proxy listening at: 127.0.0.1:20003"
+time="2027-01-02T07:39:06.452483507Z" level=info msg="Start initial compatible provider default"
+time="2027-01-02T07:39:07.484322383Z" level=info msg="[TCP] mihomo --> www.microsoft.com:443 using DIRECT"
+time="2027-01-02T07:39:07.510960413Z" level=info msg="[TCP] 127.0.0.1:33378 --> www.gstatic.com:443 using DIRECT"
+    core_test.go:101: vless: 58 мс
+time="2027-01-02T07:39:07.535815533Z" level=info msg="[TCP] 127.0.0.1:46080 --> www.gstatic.com:443 using DIRECT"
+    core_test.go:101: trojan: 21 мс
+time="2027-01-02T07:39:07.559571016Z" level=info msg="[TCP] 127.0.0.1:44961 --> www.gstatic.com:443 using DIRECT"
+    core_test.go:101: hysteria2: 30 мс
+time="2027-01-02T07:39:07.591985675Z" level=info msg="[TCP] mihomo --> www.microsoft.com:443 using DIRECT"
+time="2027-01-02T07:39:07.616064356Z" level=info msg="[TCP] 127.0.0.1:33392 --> www.gstatic.com:443 using DIRECT"
+    core_test.go:101: xray-vless: 52 мс
+time="2027-01-02T07:39:07.642699887Z" level=info msg="[TCP] 127.0.0.1:57716 --> www.gstatic.com:443 using DIRECT"
+    core_test.go:101: xray-hysteria2: 29 мс
+time="2027-01-02T07:39:07.665418825Z" level=warning msg="Mihomo shutting down"
+--- PASS: TestConnect (1.21s)
+PASS
+ok  	semaxvpn/core	1.237s
